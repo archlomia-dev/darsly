@@ -46,6 +46,7 @@
               <p class="muted small">Times are shown in clock format (HH:MM).</p>
             </div>
             <div class="toolbar">
+              <span id="publicCount" class="muted small">0 teachers</span>
               <input id="publicSearch" class="input" type="search" placeholder="Search teacher name..." aria-label="Search teacher name">
             </div>
           </div>
@@ -116,13 +117,17 @@
               <input type="hidden" name="id">
               <label class="field">
                 <span>Teacher name <span class="req">*</span></span>
-                <input type="text" name="name" required placeholder="Example: Ahmed Benali">
+                <input type="text" name="name" required placeholder="Teacher name">
               </label>
               <label class="field">
                 <span>Notes (optional)</span>
-                <input type="text" name="notes" placeholder="Example: Math teacher">
+                <input type="text" name="notes" placeholder="Subject or note (optional)">
               </label>
 
+              <div class="form-actions" style="margin-top:-.25rem;">
+                <button type="button" class="btn btn-secondary btn-sm" id="copyWeekdaysBtn">Copy Sunday hours to Mon–Thu</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="clearScheduleBtn">Clear all days</button>
+              </div>
               <div class="schedule-editor">
                 <div class="schedule-editor-head">
                   <span>Day</span><span>Start time</span><span>End time</span><span>Day off</span>
@@ -222,5 +227,12 @@
 
   <script src="./config.js"></script>
   <script src="./app.js"></script>
+  <script>
+    // Clear old service workers/caches from previous versions to avoid stale files.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs){ regs.forEach(function(r){ r.unregister(); }); });
+      if (window.caches && caches.keys) { caches.keys().then(function(keys){ keys.forEach(function(k){ caches.delete(k); }); }); }
+    }
+  </script>
 </body>
 </html>

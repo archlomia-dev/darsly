@@ -205,6 +205,7 @@
     const body = $('publicTeachersBody'); if (!body) return;
     const q = $('publicSearch') ? $('publicSearch').value : '';
     const list = filteredTeachers(q);
+    const c = $('publicCount'); if (c) c.textContent = teachers.length + (teachers.length === 1 ? ' teacher' : ' teachers');
 
     if (list.length === 0) {
       const msg = teachers.length === 0
@@ -227,6 +228,7 @@
     const body = $('adminTeachersBody'); if (!body) return;
     const q = $('adminSearch') ? $('adminSearch').value : '';
     const list = filteredTeachers(q);
+    const c = $('adminCount'); if (c) c.textContent = teachers.length + (teachers.length === 1 ? ' teacher' : ' teachers');
 
     if (list.length === 0) {
       const msg = teachers.length === 0 ? 'No teachers added yet.' : 'No teachers match your search.';
@@ -401,9 +403,9 @@
     if (loginForm) loginForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const err = $('adminLoginError'); if (err) { err.textContent=''; err.classList.remove('visible'); }
-      const pw = (new FormData(loginForm).get('password') || '').toString();
+      const pw = (new FormData(loginForm).get('password') || '').toString().trim();
       if (!pw) { if (err) { err.textContent='Password is required.'; err.classList.add('visible'); } return; }
-      if (pw !== ADMIN_PASSWORD) { if (err) { err.textContent='Incorrect password.'; err.classList.add('visible'); } return; }
+      if (pw !== ADMIN_PASSWORD) { if (err) { err.textContent='Incorrect password. Default password is admin123 (change in config.js).'; err.classList.add('visible'); } return; }
       setAdmin(true); loginForm.reset(); renderAdmin(); showView('admin'); showMessage('Admin access granted.', 'success');
     });
 
@@ -438,6 +440,31 @@
       const form = $('teacherForm'); if (!form) return;
       const off = form.querySelector(`[name="${d}_off"]`);
       if (off) off.addEventListener('change', () => syncDayDisabled(d));
+    });
+
+    const copyBtn = $('copyWeekdaysBtn');
+    if (copyBtn) copyBtn.addEventListener('click', () => {
+      const form = $('teacherForm'); if (!form) return;
+      const sun = { start: form.querySelector('[name="Sun_start"]')?.value || '', end: form.querySelector('[name="Sun_end"]')?.value || '', off: !!form.querySelector('[name="Sun_off"]')?.checked };
+      ['Mon','Tue','Wed','Thu'].forEach((d) => {
+        const s = form.querySelector(`[name="${d}_start"]`); if (s) s.value = sun.start;
+        const e = form.querySelector(`[name="${d}_end"]`); if (e) e.value = sun.end;
+        const o = form.querySelector(`[name="${d}_off"]`); if (o) o.checked = sun.off;
+        syncDayDisabled(d);
+      });
+      showMessage('Sunday hours copied to Monday–Thursday.', 'success');
+    });
+
+    const clearBtn = $('clearScheduleBtn');
+    if (clearBtn) clearBtn.addEventListener('click', () => {
+      const form = $('teacherForm'); if (!form) return;
+      DAYS.forEach((d) => {
+        const s = form.querySelector(`[name="${d}_start"]`); if (s) s.value = '';
+        const e = form.querySelector(`[name="${d}_end"]`); if (e) e.value = '';
+        const o = form.querySelector(`[name="${d}_off"]`); if (o) o.checked = true;
+        syncDayDisabled(d);
+      });
+      showMessage('All days cleared.', 'success');
     });
   }
 

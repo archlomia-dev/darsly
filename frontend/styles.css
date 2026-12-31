@@ -97,7 +97,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .table-actions { display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap; justify-content:flex-end; }
 .empty-cell { text-align:center; color:var(--text-muted); padding:1.75rem 1rem !important; }
 
-.split-grid { display:grid; grid-template-columns: minmax(0,420px) minmax(0,1fr); gap:1.25rem; align-items:start; }
+.split-grid { display:grid; grid-template-columns: minmax(0,480px) minmax(0,1fr); gap:1.25rem; align-items:start; }
 .toolbar { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
 .toolbar .input { min-width: 220px; }
 
@@ -120,3 +120,49 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .working-time { white-space: pre-line; line-height: 1.65; }
 #publicTeachersBody td, #adminTeachersBody td { vertical-align: top; }
 .schedule-note { color: var(--text-muted); }
+
+/* Weekly schedule table */
+.schedule-table { min-width: 980px; }
+.teacher-name-cell { min-width: 180px; }
+.teacher-name { font-weight: 600; color: var(--text); }
+.teacher-note { margin-top: .2rem; font-size: .767rem; color: var(--text-muted); }
+.time-cell { white-space: nowrap; font-size: .833rem; }
+.time-range { color: #294f48; font-weight: 500; }
+.time-off { color: #8a939b; }
+
+/* Admin schedule editor */
+.schedule-editor { border: 1px solid var(--border-light); border-radius: var(--radius-sm); overflow: hidden; }
+.schedule-editor-head, .schedule-editor-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0,1fr) minmax(0,1fr) 90px;
+  gap: .75rem;
+  align-items: center;
+  padding: .65rem .75rem;
+}
+.schedule-editor-head {
+  background: #f8f8f6;
+  border-bottom: 1px solid var(--border);
+  font-size: .73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #5f6a73;
+}
+.schedule-editor-row { border-bottom: 1px solid #ececea; background: #fff; }
+.schedule-editor-row:last-child { border-bottom: none; }
+.schedule-editor-row.is-off { background: #fafaf9; }
+.day-label { font-size: .883rem; font-weight: 500; color: var(--text); }
+.time-input { min-width: 0; }
+.check { display: inline-flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--text-muted); white-space: nowrap; }
+.check input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+
+@media (max-width: 700px) {
+  .schedule-editor-head { display: none; }
+  .schedule-editor-row {
+    grid-template-columns: 1fr 1fr;
+    gap: .5rem .75rem;
+    align-items: end;
+  }
+  .schedule-editor-row .day-label { grid-column: 1 / -1; font-weight: 700; }
+  .schedule-editor-row .check { grid-column: 1 / -1; }
+}

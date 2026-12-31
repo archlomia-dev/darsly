@@ -1,8 +1,8 @@
+
 /**
  * DARSLY static app (GitHub Pages compatible)
- * - No backend, no API calls, no tunnel
- * - Stores teachers in localStorage
- * - Admin password gate from config.js (static-site convenience only)
+ * Weekly teacher schedule. No backend/API/tunnel.
+ * localStorage only. Admin password gate from config.js (static convenience).
  */
 (function () {
   'use strict';
@@ -11,13 +11,95 @@
   const STORAGE_KEY = CFG.storageKey || 'darsly_teachers_v2';
   const ADMIN_PASSWORD = String(CFG.adminPassword || 'admin123');
   const ADMIN_SESSION_KEY = 'darsly_admin_session_v1';
+  const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const DAY_LABELS = {Sun:'Sunday',Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday'};
 
-  // ---------- helpers ----------
   const $ = (id) => document.getElementById(id);
-  const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  function uid() {
-    return 't_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  function uid() { return 't_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
+
+  function emptySchedule() {
+    const s = {};
+    DAYS.forEach(d => { s[d] = { start:'', end:'', off:false }; });
+    return s;
+  }
+
+  function normalizeSchedule(raw) {
+    const base = emptySchedule();
+    if (!raw || typeof raw !== 'object') return base;
+    // support array format [{day,start,end,off}]
+    if (Array.isArray(raw)) {
+      raw.forEach(item => {
+        if (!item) return;
+        const d = String(item.day || '').slice(0,3);
+        const key = DAYS.find(x => x.toLowerCase() === d.toLowerCase());
+        if (!key) return;
+        base[key] = {
+          start: String(item.start || item.start_time || '').slice(0,5),
+          end: String(item.end || item.end_time || '').slice(0,5),
+          off: !!item.off || !!item.day_off
+        };
+      });
+      return base;
+    }
+    DAYS.forEach(d => {
+      const v = raw[d] || raw[DAY_LABELS[d]] || raw[d.toLowerCase()] || null;
+      if (v && typeof v === 'object') {
+        base[d] = {
+          start: String(v.start || v.start_time || v.from || '').slice(0,5),
+          end: String(v.end || v.end_time || v.to || '').slice(0,5),
+          off: !!v.off || !!v.day_off || !!v.closed
+        };
+      } else if (typeof v === 'string') {
+        // "09:00-15:00" or "off"
+        const s = v.trim();
+        if (/^off|day off|closed$/i.test(s)) base[d] = {start:'',end:'',off:true};
+        else {
+          const m = s.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+          if (m) base[d] = {start:m[1], end:m[2], off:false};
+        }
+      }
+    });
+    return base;
+  }
+
+  function normalizeTeacher(t) {
+    if (!t || typeof t !== 'object') return null;
+    const name = String(t.name || '').trim();
+    if (!name) return null;
+    const notes = String(t.notes || t.note || '').trim();
+    let schedule = null;
+    if (t.schedule && typeof t.schedule === 'object') schedule = normalizeSchedule(t.schedule);
+    else if (t.working_hours && typeof t.working_hours === 'object') schedule = normalizeSchedule(t.working_hours);
+    else if (t.days && typeof t.days === 'object') schedule = normalizeSchedule(t.days);
+
+    // backward compat: old working_time string
+    const legacy = String(t.working_time || t.workingTime || '').trim();
+    if (!schedule) {
+      schedule = emptySchedule();
+      // try to parse legacy lines like "Sun 09:00-12:00" or "Sunday 09:00-12:00"
+      if (legacy) {
+        let parsedAny = false;
+        legacy.split(/\n+/).forEach(line => {
+          const l = line.trim();
+          if (!l) return;
+          const m = l.match(/^(Sun(?:day)?|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?)\s*[:\-]?\s*(off|day off|closed|(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2}))$/i);
+          if (m) {
+            const key = DAYS.find(d => d.toLowerCase() === m[1].slice(0,3).toLowerCase());
+            if (!key) return;
+            if (/off|day off|closed/i.test(m[2])) { schedule[key] = {start:'',end:'',off:true}; parsedAny=true; }
+            else if (m[3] && m[4]) { schedule[key] = {start:m[3].padStart(5,'0'), end:m[4].padStart(5,'0'), off:false}; parsedAny=true; }
+          }
+        });
+        if (!parsedAny) {
+          // can't parse - store as note/legacy on all days? Better keep as __legacy
+          schedule.__legacy = legacy;
+        }
+      }
+    } else if (legacy && !schedule.__legacy) {
+      // keep none
+    }
+    return { id: String(t.id || uid()), name, notes, schedule, legacy: legacy || (schedule && schedule.__legacy) || '' };
   }
 
   function loadTeachers() {
@@ -26,111 +108,101 @@
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((t) => t && typeof t === 'object')
-        .map((t) => ({
-          id: String(t.id || uid()),
-          name: String(t.name || '').trim(),
-          working_time: String(t.working_time || '').trim(),
-          notes: String(t.notes || '').trim(),
-        }))
-        .filter((t) => t.name && t.working_time);
-    } catch {
-      return [];
-    }
+      return parsed.map(normalizeTeacher).filter(Boolean);
+    } catch { return []; }
   }
 
   function saveTeachers(list) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.map(t => ({
+      id: t.id, name: t.name, notes: t.notes || '', schedule: serializeSchedule(t.schedule)
+    }))));
+  }
+
+  function serializeSchedule(schedule) {
+    const out = {};
+    DAYS.forEach(d => {
+      const v = (schedule && schedule[d]) || {start:'',end:'',off:false};
+      out[d] = { start: v.start || '', end: v.end || '', off: !!v.off };
+    });
+    return out;
+  }
+
+  function hasAnyTime(t) {
+    const s = t.schedule || {};
+    if (s.__legacy) return true;
+    return DAYS.some(d => {
+      const v = s[d]; return v && !v.off && v.start && v.end;
+    }) || DAYS.some(d => { const v=s[d]; return v && v.off; });
   }
 
   function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    return String(str ?? '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
 
-
-  function escapeMultiline(value) {
-    return escapeHtml(value).split('\n').join('<br>');
-  }
-  function showMessage(text, type) {
-    const el = $('globalMessage');
-    if (!el) return;
-    el.textContent = text;
-    el.className = 'global-message ' + (type === 'error' ? 'global-message-error' : 'global-message-success');
-    el.classList.remove('hidden');
-    clearTimeout(showMessage._t);
-    showMessage._t = setTimeout(() => el.classList.add('hidden'), 3200);
+  function fmtDayTime(day, schedule) {
+    const v = (schedule || {})[day];
+    if (!v) return '<span class="time-empty">—</span>';
+    if (v.off) return '<span class="time-off">Day off</span>';
+    if (v.start && v.end) return `<span class="time-range">${escapeHtml(v.start)} - ${escapeHtml(v.end)}</span>`;
+    if (v.start || v.end) return `<span class="time-range">${escapeHtml(v.start || '?')} - ${escapeHtml(v.end || '?')}</span>`;
+    return '<span class="time-empty">—</span>';
   }
 
-  function clearMessage() {
-    const el = $('globalMessage');
-    if (!el) return;
-    el.textContent = '';
-    el.className = 'global-message hidden';
+  function legacySummary(t) {
+    const leg = t.legacy || (t.schedule && t.schedule.__legacy) || '';
+    return leg ? escapeHtml(leg) : '';
   }
 
   // ---------- state ----------
   let teachers = loadTeachers();
   let editingId = null;
 
-  function isAdmin() {
-    return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
-  }
-  function setAdmin(v) {
-    if (v) sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
-    else sessionStorage.removeItem(ADMIN_SESSION_KEY);
-  }
+  function isAdmin() { return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1'; }
+  function setAdmin(v) { if (v) sessionStorage.setItem(ADMIN_SESSION_KEY)='1'; else sessionStorage.removeItem(ADMIN_SESSION_KEY); }
 
   // ---------- routing/views ----------
   function showView(name) {
-    const map = {
-      schedule: 'scheduleView',
-      login: 'adminLoginView',
-      admin: 'adminView',
-    };
-    Object.values(map).forEach((id) => {
-      const el = $(id);
-      if (el) el.classList.toggle('active', id === map[name]);
-    });
-
-    // Header buttons
+    const map = { schedule:'scheduleView', login:'adminLoginView', admin:'adminView' };
+    Object.values(map).forEach(id => { const el=$(id); if (el) el.classList.toggle('active', id===map[name]); });
     const logoutBtn = $('logoutAdminBtn');
     if (logoutBtn) logoutBtn.classList.toggle('hidden', !isAdmin());
-
     const navAdminBtn = $('navAdminBtn');
     if (navAdminBtn) navAdminBtn.textContent = isAdmin() ? 'Admin panel' : 'Admin';
-
     clearMessage();
   }
 
   function goAdmin() {
-    if (isAdmin()) {
-      renderAdmin();
-      showView('admin');
-    } else {
-      showView('login');
-    }
+    if (isAdmin()) { renderAdmin(); showView('admin'); }
+    else { showView('login'); }
   }
+
+  function showMessage(text, type) {
+    const el = $('globalMessage'); if (!el) return;
+    el.textContent = text;
+    el.className = 'global-message ' + (type === 'error' ? 'global-message-error' : 'global-message-success');
+    el.classList.remove('hidden');
+    clearTimeout(showMessage._t);
+    showMessage._t = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+  function clearMessage() { const el=$('globalMessage'); if(!el) return; el.textContent=''; el.className='global-message hidden'; }
 
   // ---------- rendering ----------
   function filteredTeachers(query) {
     const q = String(query || '').trim().toLowerCase();
     if (!q) return teachers.slice();
-    return teachers.filter((t) =>
-      t.name.toLowerCase().includes(q) ||
-      t.working_time.toLowerCase().includes(q) ||
-      (t.notes || '').toLowerCase().includes(q)
-    );
+    return teachers.filter(t => {
+      if (t.name.toLowerCase().includes(q)) return true;
+      if ((t.notes||'').toLowerCase().includes(q)) return true;
+      const s = t.schedule || {};
+      if ((s.__legacy||'').toLowerCase().includes(q)) return true;
+      return DAYS.some(d => { const v=s[d]; if(!v) return false; return (v.start||'').includes(q) || (v.end||'').includes(q); });
+    });
   }
 
   function renderPublic() {
-    const body = $('publicTeachersBody');
-    if (!body) return;
+    const body = $('publicTeachersBody'); if (!body) return;
     const q = $('publicSearch') ? $('publicSearch').value : '';
     const list = filteredTeachers(q);
 
@@ -138,215 +210,45 @@
       const msg = teachers.length === 0
         ? 'No teachers have been added yet. Please check back later.'
         : 'No teachers match your search.';
-      body.innerHTML = `<tr><td colspan="3" class="empty-cell">${escapeHtml(msg)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="8" class="empty-cell">${escapeHtml(msg)}</td></tr>`;
       return;
     }
 
-    body.innerHTML = list.map((t) => `
-      <tr>
-        <td>${escapeHtml(t.name)}</td>
-        <td>${escapeMultiline(t.working_time)}</td>
-        <td>${escapeHtml(t.notes || '—')}</td>
-      </tr>
-    `).join('');
+    body.innerHTML = list.map(t => {
+      const leg = legacySummary(t);
+      const note = t.notes ? `<div class="teacher-note">${escapeHtml(t.notes)}</div>` : '';
+      const nameCell = `<div class="teacher-name">${escapeHtml(t.name)}</div>${note}${leg ? `<div class="teacher-note">${leg}</div>` : ''}`;
+      const dayCells = DAYS.map(d => `<td class="day-cell">${fmtDayTime(d, t.schedule)}</td>`).join('');
+      return `<tr><td class="teacher-cell">${nameCell}</td>${dayCells}</tr>`;
+    }).join('');
   }
 
   function renderAdmin() {
-    const body = $('adminTeachersBody');
-    if (!body) return;
+    const body = $('adminTeachersBody'); if (!body) return;
     const q = $('adminSearch') ? $('adminSearch').value : '';
     const list = filteredTeachers(q);
 
     if (list.length === 0) {
-      const msg = teachers.length === 0
-        ? 'No teachers added yet.'
-        : 'No teachers match your search.';
-      body.innerHTML = `<tr><td colspan="4" class="empty-cell">${escapeHtml(msg)}</td></tr>`;
+      const msg = teachers.length === 0 ? 'No teachers added yet.' : 'No teachers match your search.';
+      body.innerHTML = `<tr><td colspan="9" class="empty-cell">${escapeHtml(msg)}</td></tr>`;
       return;
     }
 
-    body.innerHTML = list.map((t) => `
-      <tr>
-        <td>${escapeHtml(t.name)}</td>
-        <td>${escapeMultiline(t.working_time)}</td>
-        <td>${escapeHtml(t.notes || '—')}</td>
+    body.innerHTML = list.map(t => {
+      const note = t.notes ? `<div class="teacher-note">${escapeHtml(t.notes)}</div>` : '';
+      const nameCell = `<div class="teacher-name">${escapeHtml(t.name)}</div>${note}`;
+      const dayCells = DAYS.map(d => `<td class="day-cell">${fmtDayTime(d, t.schedule)}</td>`).join('');
+      return `<tr>
+        <td class="teacher-cell">${nameCell}</td>
+        ${dayCells}
         <td class="col-actions">
           <div class="table-actions">
             <button type="button" class="btn btn-sm btn-secondary" data-action="edit" data-id="${escapeHtml(t.id)}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(t.id)}">Delete</button>
           </div>
         </td>
-      </tr>
-    `).join('');
+      </tr>`;
+    }).join('');
   }
 
-  function renderAll() {
-    renderPublic();
-    if (isAdmin()) renderAdmin();
-  }
-
-  // ---------- form ----------
-  function resetTeacherForm() {
-    editingId = null;
-    const form = $('teacherForm');
-    if (form) form.reset();
-    const idInput = form ? form.querySelector('input[name="id"]') : null;
-    if (idInput) idInput.value = '';
-    const title = $('teacherFormTitle');
-    if (title) title.textContent = 'Add teacher';
-    const saveBtn = $('teacherSaveBtn');
-    if (saveBtn) saveBtn.textContent = 'Save teacher';
-    const cancelBtn = $('teacherCancelBtn');
-    if (cancelBtn) cancelBtn.classList.add('hidden');
-    const err = $('teacherFormError');
-    if (err) err.textContent = '';
-  }
-
-  function startEdit(id) {
-    const t = teachers.find((x) => x.id === id);
-    if (!t) return;
-    editingId = id;
-    const form = $('teacherForm');
-    if (!form) return;
-    form.querySelector('input[name="id"]').value = t.id;
-    form.querySelector('input[name="name"]').value = t.name;
-    form.querySelector('input[name="working_time"]').value = t.working_time;
-    form.querySelector('input[name="notes"]').value = t.notes || '';
-    const title = $('teacherFormTitle');
-    if (title) title.textContent = 'Edit teacher';
-    const saveBtn = $('teacherSaveBtn');
-    if (saveBtn) saveBtn.textContent = 'Update teacher';
-    const cancelBtn = $('teacherCancelBtn');
-    if (cancelBtn) cancelBtn.classList.remove('hidden');
-    const err = $('teacherFormError');
-    if (err) err.textContent = '';
-    form.querySelector('input[name="name"]').focus();
-  }
-
-  function upsertTeacher(payload) {
-    const name = String(payload.name || '').trim();
-    const working_time = String(payload.working_time || '').trim();
-    const notes = String(payload.notes || '').trim();
-
-    if (!name) return { ok: false, error: 'Teacher name is required.' };
-    if (!working_time) return { ok: false, error: 'Working time is required.' };
-
-    if (editingId) {
-      const idx = teachers.findIndex((t) => t.id === editingId);
-      if (idx === -1) return { ok: false, error: 'Teacher not found.' };
-      teachers[idx] = { ...teachers[idx], name, working_time, notes };
-      saveTeachers(teachers);
-      return { ok: true, message: 'Teacher updated.' };
-    }
-
-    teachers.push({ id: uid(), name, working_time, notes });
-    saveTeachers(teachers);
-    return { ok: true, message: 'Teacher added.' };
-  }
-
-  function deleteTeacher(id) {
-    const t = teachers.find((x) => x.id === id);
-    if (!t) return;
-    const ok = window.confirm(`Delete "${t.name}" from the schedule?`);
-    if (!ok) return;
-    teachers = teachers.filter((x) => x.id !== id);
-    saveTeachers(teachers);
-    if (editingId === id) resetTeacherForm();
-    renderAll();
-    showMessage('Teacher deleted.', 'success');
-  }
-
-  // ---------- events ----------
-  function bindEvents() {
-    const navScheduleBtn = $('navScheduleBtn');
-    if (navScheduleBtn) navScheduleBtn.addEventListener('click', () => {
-      showView('schedule');
-      renderPublic();
-    });
-
-    const navAdminBtn = $('navAdminBtn');
-    if (navAdminBtn) navAdminBtn.addEventListener('click', goAdmin);
-
-    const logoutBtn = $('logoutAdminBtn');
-    if (logoutBtn) logoutBtn.addEventListener('click', () => {
-      setAdmin(false);
-      resetTeacherForm();
-      showView('schedule');
-      showMessage('Admin logged out.', 'success');
-    });
-
-    const loginForm = $('adminLoginForm');
-    if (loginForm) loginForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const err = $('adminLoginError');
-      if (err) err.textContent = '';
-      const pw = (new FormData(loginForm).get('password') || '').toString();
-      if (!pw) {
-        if (err) err.textContent = 'Password is required.';
-        return;
-      }
-      if (pw !== ADMIN_PASSWORD) {
-        if (err) err.textContent = 'Incorrect password.';
-        return;
-      }
-      setAdmin(true);
-      loginForm.reset();
-      renderAdmin();
-      showView('admin');
-      showMessage('Admin access granted.', 'success');
-    });
-
-    const teacherForm = $('teacherForm');
-    if (teacherForm) teacherForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const err = $('teacherFormError');
-      if (err) err.textContent = '';
-      const fd = new FormData(teacherForm);
-      const result = upsertTeacher({
-        name: fd.get('name'),
-        working_time: fd.get('working_time'),
-        notes: fd.get('notes'),
-      });
-      if (!result.ok) {
-        if (err) err.textContent = result.error;
-        return;
-      }
-      resetTeacherForm();
-      renderAll();
-      showMessage(result.message, 'success');
-    });
-
-    const cancelBtn = $('teacherCancelBtn');
-    if (cancelBtn) cancelBtn.addEventListener('click', resetTeacherForm);
-
-    const adminBody = $('adminTeachersBody');
-    if (adminBody) adminBody.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const id = btn.getAttribute('data-id');
-      const action = btn.getAttribute('data-action');
-      if (action === 'edit') startEdit(id);
-      if (action === 'delete') deleteTeacher(id);
-    });
-
-    const publicSearch = $('publicSearch');
-    if (publicSearch) publicSearch.addEventListener('input', renderPublic);
-
-    const adminSearch = $('adminSearch');
-    if (adminSearch) adminSearch.addEventListener('input', renderAdmin);
-  }
-
-  // ---------- init ----------
-  function init() {
-    bindEvents();
-    resetTeacherForm();
-    renderPublic();
-    showView('schedule');
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
-})();
+  function renderAll() { renderPublic(); if (isAdmin()) renderAdmin(); }

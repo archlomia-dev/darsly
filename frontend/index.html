@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#2f6f62">
-  <meta name="description" content="DARSLY - simple teacher schedule.">
+  <meta name="description" content="DARSLY - teacher weekly schedule.">
   <title>DARSLY | Teacher Schedule</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
@@ -17,7 +17,7 @@
         <div class="brand-mark" aria-hidden="true">D</div>
         <div>
           <div class="brand-name">DARSLY</div>
-          <div class="brand-tag">Teacher schedule</div>
+          <div class="brand-tag">Teacher weekly schedule</div>
         </div>
       </div>
       <div class="topbar-right">
@@ -30,54 +30,55 @@
     <main class="page">
       <div id="globalMessage" class="global-message hidden" role="status" aria-live="polite"></div>
 
-      <!-- PUBLIC SCHEDULE -->
       <section id="scheduleView" class="view active">
         <div class="page-header">
           <div>
             <p class="eyebrow">Public schedule</p>
-            <h1>Teachers and working time</h1>
-            <p class="muted">See when each teacher is available.</p>
+            <h1>Teacher weekly schedule</h1>
+            <p class="muted">Check each teacher's working hours by day.</p>
           </div>
         </div>
 
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h2>Teacher schedule</h2>
-              <p class="muted small">This list is updated by the admin.</p>
+              <h2>Weekly schedule</h2>
+              <p class="muted small">Times are shown in clock format (HH:MM).</p>
             </div>
             <div class="toolbar">
               <input id="publicSearch" class="input" type="search" placeholder="Search teacher name..." aria-label="Search teacher name">
             </div>
           </div>
-
           <div class="table-wrap">
-            <table class="table">
+            <table class="table schedule-table">
               <thead>
                 <tr>
-                  <th>Teacher name</th>
-                  <th>Working time</th>
-                  <th>Notes</th>
+                  <th>Teacher</th>
+                  <th>Sunday</th>
+                  <th>Monday</th>
+                  <th>Tuesday</th>
+                  <th>Wednesday</th>
+                  <th>Thursday</th>
+                  <th>Friday</th>
+                  <th>Saturday</th>
                 </tr>
               </thead>
               <tbody id="publicTeachersBody">
-                <tr><td colspan="3" class="empty-cell">No teachers added yet.</td></tr>
+                <tr><td colspan="8" class="empty-cell">No teachers added yet.</td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ADMIN LOGIN -->
       <section id="adminLoginView" class="view">
         <div class="page-header">
           <div>
             <p class="eyebrow">Admin</p>
             <h1>Admin access</h1>
-            <p class="muted">Sign in to manage teachers and working times.</p>
+            <p class="muted">Sign in to manage the teacher schedule.</p>
           </div>
         </div>
-
         <div class="panel panel-narrow">
           <form id="adminLoginForm" class="form" novalidate>
             <label class="field">
@@ -88,18 +89,17 @@
             <div class="form-actions">
               <button type="submit" class="btn btn-primary">Sign in</button>
             </div>
-            <p class="form-hint">Default password is set in <code>config.js</code> (change it for real use).</p>
+            <p class="form-hint">Default password is set in <code>config.js</code>.</p>
           </form>
         </div>
       </section>
 
-      <!-- ADMIN PANEL -->
       <section id="adminView" class="view">
         <div class="page-header">
           <div>
             <p class="eyebrow">Admin</p>
-            <h1>Manage teachers</h1>
-            <p class="muted">Add teachers and set their working time. Changes are saved on this device/browser.</p>
+            <h1>Manage teacher schedule</h1>
+            <p class="muted">Add teachers and set working hours for each day.</p>
           </div>
         </div>
 
@@ -108,7 +108,7 @@
             <div class="panel-header">
               <div>
                 <h2 id="teacherFormTitle">Add teacher</h2>
-                <p class="muted small">Enter the teacher name and working time.</p>
+                <p class="muted small">Set clock times for each day. Leave a day off if not working.</p>
               </div>
             </div>
 
@@ -116,19 +116,61 @@
               <input type="hidden" name="id">
               <label class="field">
                 <span>Teacher name <span class="req">*</span></span>
-                <input type="text" name="name" required placeholder="Teacher name">
-              </label>
-              <label class="field">
-                <span>Working time <span class="req">*</span></span>
-                <textarea name="working_time" rows="3" required placeholder="Example:
-Sunday–Thursday, 09:00–15:00
-Friday, 09:00–12:00"></textarea>
-                <span class="field-hint">You can add more than one line (one schedule per line).</span>
+                <input type="text" name="name" required placeholder="Example: Ahmed Benali">
               </label>
               <label class="field">
                 <span>Notes (optional)</span>
-                <input type="text" name="notes" placeholder="Subject or note (optional)">
+                <input type="text" name="notes" placeholder="Example: Math teacher">
               </label>
+
+              <div class="schedule-editor">
+                <div class="schedule-editor-head">
+                  <span>Day</span><span>Start time</span><span>End time</span><span>Day off</span>
+                </div>
+                <div class="schedule-editor-row" data-day="Sun">
+                  <label class="day-label">Sunday</label>
+                  <input type="time" name="Sun_start" class="input time-input">
+                  <input type="time" name="Sun_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Sun_off"> Off</label>
+                </div>
+                <div class="schedule-editor-row" data-day="Mon">
+                  <label class="day-label">Monday</label>
+                  <input type="time" name="Mon_start" class="input time-input">
+                  <input type="time" name="Mon_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Mon_off"> Off</label>
+                </div>
+                <div class="schedule-editor-row" data-day="Tue">
+                  <label class="day-label">Tuesday</label>
+                  <input type="time" name="Tue_start" class="input time-input">
+                  <input type="time" name="Tue_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Tue_off"> Off</label>
+                </div>
+                <div class="schedule-editor-row" data-day="Wed">
+                  <label class="day-label">Wednesday</label>
+                  <input type="time" name="Wed_start" class="input time-input">
+                  <input type="time" name="Wed_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Wed_off"> Off</label>
+                </div>
+                <div class="schedule-editor-row" data-day="Thu">
+                  <label class="day-label">Thursday</label>
+                  <input type="time" name="Thu_start" class="input time-input">
+                  <input type="time" name="Thu_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Thu_off"> Off</label>
+                </div>
+                <div class="schedule-editor-row" data-day="Fri">
+                  <label class="day-label">Friday</label>
+                  <input type="time" name="Fri_start" class="input time-input">
+                  <input type="time" name="Fri_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Fri_off"> Off</label>
+                </div>
+                <div class="schedule-editor-row" data-day="Sat">
+                  <label class="day-label">Saturday</label>
+                  <input type="time" name="Sat_start" class="input time-input">
+                  <input type="time" name="Sat_end" class="input time-input">
+                  <label class="check"><input type="checkbox" name="Sat_off"> Off</label>
+                </div>
+              </div>
+
               <div id="teacherFormError" class="form-error" role="alert" aria-live="polite"></div>
               <div class="form-actions">
                 <button type="submit" class="btn btn-primary" id="teacherSaveBtn">Save teacher</button>
@@ -141,25 +183,29 @@ Friday, 09:00–12:00"></textarea>
             <div class="panel-header">
               <div>
                 <h2>Saved teachers</h2>
-                <p class="muted small">Edit or delete a teacher from the schedule.</p>
+                <p class="muted small">Edit or delete a teacher.</p>
               </div>
               <div class="toolbar">
                 <input id="adminSearch" class="input" type="search" placeholder="Search teacher..." aria-label="Search teacher">
               </div>
             </div>
-
             <div class="table-wrap">
-              <table class="table">
+              <table class="table schedule-table">
                 <thead>
                   <tr>
-                    <th>Teacher name</th>
-                    <th>Working time</th>
-                    <th>Notes</th>
+                    <th>Teacher</th>
+                    <th>Sunday</th>
+                    <th>Monday</th>
+                    <th>Tuesday</th>
+                    <th>Wednesday</th>
+                    <th>Thursday</th>
+                    <th>Friday</th>
+                    <th>Saturday</th>
                     <th class="col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="adminTeachersBody">
-                  <tr><td colspan="4" class="empty-cell">No teachers added yet.</td></tr>
+                  <tr><td colspan="9" class="empty-cell">No teachers added yet.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -170,7 +216,7 @@ Friday, 09:00–12:00"></textarea>
 
     <footer class="app-footer">
       <span>DARSLY</span>
-      <span class="muted"> &middot; Simple teacher schedule &middot; Works on GitHub Pages</span>
+      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages</span>
     </footer>
   </div>
 

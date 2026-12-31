@@ -83,12 +83,25 @@ def _register_frontend_routes(app: Flask) -> None:
         return jsonify({"error": "Not found"}), 404
 
 
+def _cors_allowed_origin(origin: str) -> bool:
+    if origin.startswith(("http://127.0.0.1", "http://localhost")):
+        return True
+    configured = os.environ.get("DARSLY_CORS_ORIGINS", "")
+    allowed = [o.strip() for o in configured.split(",") if o.strip()]
+    if origin in allowed:
+        return True
+    # Convenience for prototype split deploys (GitHub Pages + hosted API).
+    if origin.endswith(".github.io") or origin == "https://archlomia-dev.github.io":
+        return True
+    return False
+
+
 def _register_cors(app: Flask) -> None:
     @app.after_request
     def add_cors_headers(response):
-        # Same-origin is the default; this allows local dev flexibility.
+        # Same-origin is the default; this allows local dev and split-deploy flexibility.
         origin = request.headers.get("Origin")
-        if origin and origin.startswith(("http://127.0.0.1", "http://localhost")):
+        if origin and _cors_allowed_origin(origin):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Vary"] = "Origin"
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
@@ -104,5 +117,7 @@ app = create_app()
 
 
 if __name__ == "__main__":
+    host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "5000"))
-    app.run(host="127.0.0.1", port=port, debug=True)
+    debug = os.environ.get("FLASK_DEBUG", "1") == "1"
+    app.run(host=host, port=port, debug=debug)

@@ -116,12 +116,7 @@
   }
 
   // ---------- API ----------
-  const API_BASE = (
-    window.DARSLY_API_BASE ||
-    localStorage.getItem('darsly_api_base') ||
-    document.querySelector('meta[name="darsly-api-base"]')?.content ||
-    ''
-  ).trim().replace(/\/+$/, '');
+  // API_BASE is resolved once at app startup (supports ?api=, window.DARSLY_API_BASE, localStorage, meta).
 
   function isStaticHostWithoutApi() {
     const host = location.hostname || '';

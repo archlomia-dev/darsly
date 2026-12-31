@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#2f6f62">
   <meta name="description" content="DARSLY - educational scheduling for tutoring centres.">
   <title>DARSLY</title>
-  <link rel="manifest" href="/manifest.json">
-  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div class="app" id="app">
@@ -51,6 +51,7 @@
             <span>Password</span>
             <input type="password" name="password" autocomplete="current-password" required placeholder="Your password">
           </label>
+          <div id="staticHostNotice" class="form-error hidden" role="alert" aria-live="polite"></div>
           <div id="loginError" class="form-error" role="alert" aria-live="polite"></div>
           <button type="submit" class="btn btn-primary btn-full">Log in</button>
           <p class="form-hint">Admins use the same login. Admin accounts are created by the centre.</p>
@@ -739,12 +740,13 @@
     </footer>
   </div>
 
-  <script src="/app.js"></script>
-  <script src="/admin.js"></script>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+  <script src="./admin.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
   </script>

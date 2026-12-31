@@ -67,6 +67,35 @@
     return !!u && u.role === 'admin';
   }
 
+  function resolveApiBase() {
+    if (typeof window.__DARSLY_API_BASE__ === 'string') return window.__DARSLY_API_BASE__.replace(/\/+$/, '');
+    const fromWindow = typeof window.DARSLY_API_BASE === 'string' ? window.DARSLY_API_BASE : '';
+    const fromStorage = localStorage.getItem('darsly_api_base') || '';
+    const meta = document.querySelector('meta[name="darsly-api-base"]');
+    const fromMeta = meta ? (meta.getAttribute('content') || '') : '';
+    let base = (fromWindow || fromStorage || fromMeta || '').trim();
+    try {
+      const q = new URLSearchParams(location.search);
+      const fromQuery = (q.get('api') || '').trim();
+      if (fromQuery) {
+        base = fromQuery;
+        localStorage.setItem('darsly_api_base', fromQuery);
+      }
+    } catch (_) { /* ignore */ }
+    return base.replace(/\/+$/, '');
+  }
+  const API_BASE = resolveApiBase();
+  function apiUrl(path) {
+    if (!path) return path;
+    if (/^https?:\/\//i.test(path)) return path;
+    if (API_BASE && path.startsWith('/')) return API_BASE + path;
+    return path;
+  }
+  function isStaticHost() {
+    const h = (location && location.hostname) || '';
+    return h.endsWith('github.io') || h.endsWith('netlify.app') || h.endsWith('vercel.app');
+  }
+
   async function api(path, options = {}) {
     // Prefer shared shell API if available
     if (Darsly.api && typeof Darsly.api.request === 'function') {
@@ -85,11 +114,30 @@
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(body);
     }
-    const res = await fetch(path, { ...options, method, headers, body });
+    let res;
+    const url = apiUrl(path);
+    try {
+      res = await fetch(url, { ...options, method, headers, body });
+    } catch (err) {
+      if (!API_BASE && isStaticHost()) {
+        const e = new Error('Backend API is not available on this static host. Run the Flask backend and set ?api=http://127.0.0.1:5000 (or localStorage "darsly_api_base").');
+        e.cause = err;
+        throw e;
+      }
+      throw new Error('Network error. Please check your connection and try again.');
+    }
     let data = null;
     const text = await res.text();
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
     try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
     if (!res.ok) {
+      const looksHtml = contentType.includes('text/html') || (typeof data?.raw === 'string' && /^\s*<!doctype html/i.test(data.raw));
+      if (!API_BASE && isStaticHost() && (res.status === 404 || res.status === 405) && looksHtml) {
+        const err = new Error('This static GitHub Pages site has no backend API. Start Flask locally and open with ?api=http://127.0.0.1:5000 (or deploy backend + set DARSLY_API_BASE).');
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
       const err = new Error((data && data.error) || `Request failed (${res.status})`);
       err.status = res.status;
       err.data = data;

@@ -11,6 +11,24 @@
   const TOKEN_KEY = 'darsly_token';
   const USER_KEY = 'darsly_user';
 
+  function resolveApiBase() {
+    const fromWindow = typeof window.DARSLY_API_BASE === 'string' ? window.DARSLY_API_BASE : '';
+    const fromStorage = localStorage.getItem('darsly_api_base') || '';
+    const meta = document.querySelector('meta[name="darsly-api-base"]');
+    const fromMeta = meta ? (meta.getAttribute('content') || '') : '';
+    let base = (fromWindow || fromStorage || fromMeta || '').trim();
+    try {
+      const q = new URLSearchParams(location.search);
+      const fromQuery = (q.get('api') || '').trim();
+      if (fromQuery) {
+        base = fromQuery;
+        localStorage.setItem('darsly_api_base', fromQuery);
+      }
+    } catch (_) { /* ignore */ }
+    return base.replace(/\/+$/, '');
+  }
+  const API_BASE = resolveApiBase();
+
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || '',
     user: null,
@@ -98,16 +116,43 @@
   }
 
   // ---------- API ----------
+  const API_BASE = (
+    window.DARSLY_API_BASE ||
+    localStorage.getItem('darsly_api_base') ||
+    document.querySelector('meta[name="darsly-api-base"]')?.content ||
+    ''
+  ).trim().replace(/\/+$/, '');
+
+  function isStaticHostWithoutApi() {
+    const host = location.hostname || '';
+    const staticHost = host.endsWith('github.io') || host.endsWith('netlify.app') || host.endsWith('vercel.app');
+    return staticHost && !API_BASE;
+  }
+
+  function staticHostApiMessage() {
+    return 'This frontend is running on static hosting without a configured backend API. ' +
+      'Set window.DARSLY_API_BASE (or localStorage "darsly_api_base") to your deployed Flask backend URL, then reload.';
+  }
+
+  function resolveApiPath(path) {
+    if (typeof path !== 'string') return path;
+    if (/^https?:\/\//i.test(path)) return path;
+    if (API_BASE && path.startsWith('/')) return API_BASE + path;
+    return path;
+  }
+
   async function api(path, options = {}) {
     const headers = { ...(options.headers || {}) };
     const hasBody = options.body !== undefined;
     if (hasBody && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
     if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
 
+    const url = resolveApiPath(path);
     let res;
     try {
-      res = await fetch(path, { ...options, headers });
+      res = await fetch(url, { ...options, headers });
     } catch (e) {
+      if (isStaticHostWithoutApi()) throw new Error(staticHostApiMessage());
       throw new Error('Network error. Is the server running?');
     }
 
@@ -125,6 +170,12 @@
         const msg = (data && (data.error || data.message)) || 'Session expired. Please log in again.';
         setFormError('loginError', msg);
         throw new Error(msg);
+      }
+      if (isStaticHostWithoutApi() && (res.status === 404 || res.status === 405)) {
+        const err = new Error(staticHostApiMessage());
+        err.status = res.status;
+        err.data = data;
+        throw err;
       }
       const msg = (data && (data.error || data.message)) || `Request failed (${res.status})`;
       const err = new Error(msg);
@@ -284,8 +335,19 @@
     showGlobalMessage('You have been logged out.', 'info');
   }
 
+  function showStaticHostNoticeIfNeeded() {
+    if (!isStaticHostWithoutApi()) return;
+    const msg = staticHostApiMessage();
+    setFormError('loginError', msg);
+    // Also show a persistent top banner if present
+    const banner = document.getElementById('staticHostNotice');
+    if (banner) { banner.textContent = msg; banner.classList.remove('hidden'); }
+    console.warn('[DARSLY] ' + msg);
+  }
+
   async function bootstrap() {
     bindEvents();
+    showStaticHostNoticeIfNeeded();
     if (!state.token) {
       showAuthView();
       return;
@@ -653,7 +715,7 @@
 
   function renderTimetable() {
     const container = $('timetableContainer');
-    const items = state.timetable.filter(c => (c.status || 'active') === 'active');
+    const items = state.timetable.filter(c => ((c.status || c.class_status) || 'active') === 'active');
 
     if (!items.length) {
       container.innerHTML = `
@@ -720,10 +782,11 @@
     const teacher = c.teacher_name || c.teacher || '';
     const room = c.room ? ` · Room ${c.room}` : '';
     const time = timeRange(c.start_time, c.end_time);
+    const title = c.title || c.class_title || 'Class';
     return `
       <div class="tt-item">
         <div class="tt-time">${esc(time || 'Time TBA')}</div>
-        <div class="tt-title">${esc(c.title || 'Class')}</div>
+        <div class="tt-title">${esc(title)}</div>
         <div class="tt-meta">${esc(subject)}${subject && teacher ? ' · ' : ''}${esc(teacher)}${esc(room)}</div>
       </div>`;
   }
@@ -746,7 +809,8 @@
       .sort((a,b) => a.m - b.m);
     if (todayItems.length) {
       const c = todayItems[0].c;
-      return `Next today: ${c.title} at ${fmtTime(c.start_time)}.`;
+      const title = c.title || c.class_title || 'Class';
+      return `Next today: ${title} at ${fmtTime(c.start_time)}.`;
     }
     return 'Schedule updates automatically when the centre changes a class.';
   }
@@ -1007,6 +1071,13 @@
     refreshNotifBadge,
     registerAdminModule(mod) { window.DarslyAdmin = mod; },
   };
+
+  // Shared namespace used by admin.js (and future modules)
+  window.Darsly = window.Darsly || {};
+  window.Darsly.api = { request: (path, options) => api(path, options) };
+  window.Darsly.showMessage = showGlobalMessage;
+  window.Darsly.state = state;
+  window.Darsly.config = { apiBase: API_BASE };
 
   // Boot
   if (document.readyState === 'loading') {

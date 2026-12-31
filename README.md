@@ -26,9 +26,14 @@ Then open `http://127.0.0.1:8000`.
 
 ## Data
 
-Teacher data is saved in the browser `localStorage` (on the device/browser where admin edits it).
+Teacher data is saved in the browser `localStorage` (on the device/browser where admin edits it). No fake/demo teachers are included.
 
 ## GitHub Pages
 
 This repo is compatible with GitHub Pages static hosting.
-Deploy the `frontend/` contents to GitHub Pages (or use the `gh-pages` branch).
+- Deploy the `frontend/` folder contents (or use the `gh-pages` branch).
+- `docs_site/` is kept in sync as a static deploy copy.
+
+## Notes
+
+`backend/` and `database/` are legacy prototype files from the earlier Flask version and are **not required** for the static GitHub Pages site.

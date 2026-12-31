@@ -53,11 +53,15 @@
       .replace(/'/g, '&#39;');
   }
 
+
+  function escapeMultiline(value) {
+    return escapeHtml(value).split('\n').join('<br>');
+  }
   function showMessage(text, type) {
     const el = $('globalMessage');
     if (!el) return;
     el.textContent = text;
-    el.className = 'global-message ' + (type === 'error' ? 'is-error' : 'is-success');
+    el.className = 'global-message ' + (type === 'error' ? 'global-message-error' : 'global-message-success');
     el.classList.remove('hidden');
     clearTimeout(showMessage._t);
     showMessage._t = setTimeout(() => el.classList.add('hidden'), 3200);
@@ -132,7 +136,7 @@
 
     if (list.length === 0) {
       const msg = teachers.length === 0
-        ? 'No teachers added yet.'
+        ? 'No teachers have been added yet. Please check back later.'
         : 'No teachers match your search.';
       body.innerHTML = `<tr><td colspan="3" class="empty-cell">${escapeHtml(msg)}</td></tr>`;
       return;
@@ -141,7 +145,7 @@
     body.innerHTML = list.map((t) => `
       <tr>
         <td>${escapeHtml(t.name)}</td>
-        <td>${escapeHtml(t.working_time)}</td>
+        <td>${escapeMultiline(t.working_time)}</td>
         <td>${escapeHtml(t.notes || '—')}</td>
       </tr>
     `).join('');
@@ -164,12 +168,12 @@
     body.innerHTML = list.map((t) => `
       <tr>
         <td>${escapeHtml(t.name)}</td>
-        <td>${escapeHtml(t.working_time)}</td>
+        <td>${escapeMultiline(t.working_time)}</td>
         <td>${escapeHtml(t.notes || '—')}</td>
         <td class="col-actions">
           <div class="table-actions">
-            <button type="button" class="btn btn-small btn-secondary" data-action="edit" data-id="${escapeHtml(t.id)}">Edit</button>
-            <button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="${escapeHtml(t.id)}">Delete</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-action="edit" data-id="${escapeHtml(t.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(t.id)}">Delete</button>
           </div>
         </td>
       </tr>

@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2f6f62">
+  <meta name="description" content="DARSLY - educational scheduling for tutoring centres.">
+  <title>DARSLY</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">D</div>
+        <div>
+          <div class="brand-name">DARSLY</div>
+          <div class="brand-tag">Tutoring centre scheduling</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div id="userBadge" class="user-badge hidden">
+          <span id="userBadgeName" class="user-badge-name"></span>
+          <span id="userBadgeRole" class="pill"></span>
+        </div>
+        <button id="logoutBtn" class="btn btn-ghost hidden" type="button">Log out</button>
+      </div>
+    </header>
+
+    <!-- AUTH VIEW -->
+    <main id="authView" class="auth-view">
+      <section class="auth-card">
+        <div class="auth-intro">
+          <p class="eyebrow">Welcome</p>
+          <h1>Sign in to DARSLY</h1>
+          <p class="muted">Manage classes, enrollments, and your personal timetable in one place.</p>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Authentication">
+          <button class="tab active" data-auth-tab="login" role="tab" aria-selected="true">Log in</button>
+          <button class="tab" data-auth-tab="register" role="tab" aria-selected="false">Create student account</button>
+        </div>
+
+        <form id="loginForm" class="form" novalidate>
+          <label class="field">
+            <span>Email</span>
+            <input type="email" name="email" autocomplete="email" required placeholder="you@example.com">
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" name="password" autocomplete="current-password" required placeholder="Your password">
+          </label>
+          <div id="loginError" class="form-error" role="alert" aria-live="polite"></div>
+          <button type="submit" class="btn btn-primary btn-full">Log in</button>
+          <p class="form-hint">Admins use the same login. Admin accounts are created by the centre.</p>
+        </form>
+
+        <form id="registerForm" class="form hidden" novalidate>
+          <label class="field">
+            <span>Full name</span>
+            <input type="text" name="name" autocomplete="name" required placeholder="Your full name">
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input type="email" name="email" autocomplete="email" required placeholder="you@example.com">
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" name="password" autocomplete="new-password" required minlength="6" placeholder="At least 6 characters">
+          </label>
+          <div id="registerError" class="form-error" role="alert" aria-live="polite"></div>
+          <div id="registerSuccess" class="form-success" role="status" aria-live="polite"></div>
+          <button type="submit" class="btn btn-primary btn-full">Create account</button>
+        </form>
+      </section>
+      <section class="auth-side">
+        <div class="auth-side-inner">
+          <p class="eyebrow">For students</p>
+          <h2>Your timetable, always up to date.</h2>
+          <ul class="checklist">
+            <li>Browse subjects, teachers, and classes.</li>
+            <li>Request enrollment and track approval.</li>
+            <li>See a personal timetable with only your classes.</li>
+            <li>Get notified when a schedule changes.</li>
+          </ul>
+          <div class="auth-side-note">
+            <span class="note-label">Note</span>
+            <p>Official class information is managed by the centre. Students cannot modify class schedules.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- APP SHELL -->
+    <div id="appShell" class="shell hidden">
+      <button id="mobileNavToggle" class="mobile-nav-toggle" type="button" aria-controls="sidebar" aria-expanded="false">
+        <span class="mobile-nav-toggle-icon" aria-hidden="true"></span>
+        Menu
+      </button>
+      <div class="shell-body">
+        <aside id="sidebar" class="sidebar">
+          <div class="sidebar-section">
+            <p class="sidebar-label">Workspace</p>
+            <nav class="nav" id="mainNav" aria-label="Main navigation">
+              <!-- Student nav -->
+              <button class="nav-item" data-view="browse" data-role="student">
+                <span class="nav-dot"></span>Browse classes
+              </button>
+              <button class="nav-item" data-view="my-timetable" data-role="student">
+                <span class="nav-dot"></span>My timetable
+              </button>
+              <button class="nav-item" data-view="my-enrollments" data-role="student">
+                <span class="nav-dot"></span>My enrollments
+              </button>
+              <button class="nav-item" data-view="notifications" data-role="student">
+                <span class="nav-dot"></span>Notifications
+                <span id="notifCountBadge" class="count-badge hidden">0</span>
+              </button>
+              <button class="nav-item" data-view="announcements" data-role="student">
+                <span class="nav-dot"></span>Announcements
+              </button>
+
+              <!-- Admin nav -->
+              <button class="nav-item" data-view="admin-dashboard" data-role="admin">
+                <span class="nav-dot"></span>Dashboard
+              </button>
+              <button class="nav-item" data-view="admin-subjects" data-role="admin">
+                <span class="nav-dot"></span>Subjects
+              </button>
+              <button class="nav-item" data-view="admin-teachers" data-role="admin">
+                <span class="nav-dot"></span>Teachers
+              </button>
+              <button class="nav-item" data-view="admin-classes" data-role="admin">
+                <span class="nav-dot"></span>Classes
+              </button>
+              <button class="nav-item" data-view="admin-enrollments" data-role="admin">
+                <span class="nav-dot"></span>Enrollments
+              </button>
+              <button class="nav-item" data-view="admin-announcements" data-role="admin">
+                <span class="nav-dot"></span>Announcements
+              </button>
+            </nav>
+          </div>
+          <div class="sidebar-foot">
+            <p class="muted small">DARSLY v0.1 prototype</p>
+          </div>
+        </aside>
+
+        <main class="content">
+          <div id="globalMessage" class="global-message hidden" role="status" aria-live="polite"></div>
+          <!-- ============ ADMIN: DASHBOARD ============ -->
+          <section id="view-admin-dashboard" class="view" data-role="admin">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Dashboard</h1>
+                <p class="muted">Overview of the centre's catalogue and activity.</p>
+              </div>
+              <button class="btn btn-ghost" type="button" id="adminRefreshDashboard">Refresh</button>
+            </div>
+            <div class="stats-grid">
+              <div class="stat-card">
+                <p class="stat-label">Subjects</p>
+                <p class="stat-value" id="statSubjects">0</p>
+              </div>
+              <div class="stat-card">
+                <p class="stat-label">Teachers</p>
+                <p class="stat-value" id="statTeachers">0</p>
+              </div>
+              <div class="stat-card">
+                <p class="stat-label">Active classes</p>
+                <p class="stat-value" id="statClasses">0</p>
+              </div>
+              <div class="stat-card">
+                <p class="stat-label">Pending enrollments</p>
+                <p class="stat-value" id="statPending">0</p>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Pending enrollment requests</h2>
+                  <p class="muted small">Approve or reject requests from the Enrollments page.</p>
+                </div>
+                <button class="btn btn-secondary" type="button" data-goto="admin-enrollments">Go to enrollments</button>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Class</th>
+                      <th>Requested</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminDashboardPendingBody">
+                    <tr><td colspan="4" class="empty-cell">Loading...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ ADMIN: SUBJECTS ============ -->
+          <section id="view-admin-subjects" class="view" data-role="admin">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Subjects</h1>
+                <p class="muted">Create and manage subjects offered by the centre.</p>
+              </div>
+            </div>
+            <div class="split-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 id="subjectFormTitle">Add subject</h2>
+                    <p class="muted small">Subjects group classes (e.g. Mathematics, Physics).</p>
+                  </div>
+                </div>
+                <form id="subjectForm" class="form" novalidate>
+                  <input type="hidden" name="id">
+                  <label class="field">
+                    <span>Name <span class="req">*</span></span>
+                    <input type="text" name="name" required placeholder="e.g. Mathematics">
+                  </label>
+                  <label class="field">
+                    <span>Description</span>
+                    <textarea name="description" rows="3" placeholder="Short description (optional)"></textarea>
+                  </label>
+                  <div id="subjectFormError" class="form-error" role="alert" aria-live="polite"></div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="subjectSubmitBtn">Add subject</button>
+                    <button type="button" class="btn btn-ghost hidden" id="subjectCancelBtn">Cancel edit</button>
+                  </div>
+                </form>
+              </div>
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2>All subjects</h2>
+                    <p class="muted small">Edit or remove a subject.</p>
+                  </div>
+                  <button class="btn btn-ghost" type="button" id="refreshSubjectsBtn">Refresh</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Description</th>
+                        <th class="col-actions">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="subjectsTableBody">
+                      <tr><td colspan="3" class="empty-cell">Loading...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ ADMIN: TEACHERS ============ -->
+          <section id="view-admin-teachers" class="view" data-role="admin">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Teachers</h1>
+                <p class="muted">Manage teachers who lead classes.</p>
+              </div>
+            </div>
+            <div class="split-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2 id="teacherFormTitle">Add teacher</h2>
+                    <p class="muted small">Teacher profiles appear on class listings.</p>
+                  </div>
+                </div>
+                <form id="teacherForm" class="form" novalidate>
+                  <input type="hidden" name="id">
+                  <label class="field">
+                    <span>Name <span class="req">*</span></span>
+                    <input type="text" name="name" required placeholder="e.g. Amina Benali">
+                  </label>
+                  <label class="field">
+                    <span>Bio</span>
+                    <textarea name="bio" rows="3" placeholder="Short bio (optional)"></textarea>
+                  </label>
+                  <div id="teacherFormError" class="form-error" role="alert" aria-live="polite"></div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="teacherSubmitBtn">Add teacher</button>
+                    <button type="button" class="btn btn-ghost hidden" id="teacherCancelBtn">Cancel edit</button>
+                  </div>
+                </form>
+              </div>
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2>All teachers</h2>
+                    <p class="muted small">Edit or remove a teacher.</p>
+                  </div>
+                  <button class="btn btn-ghost" type="button" id="refreshTeachersBtn">Refresh</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Bio</th>
+                        <th class="col-actions">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="teachersTableBody">
+                      <tr><td colspan="3" class="empty-cell">Loading...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ ADMIN: CLASSES ============ -->
+          <section id="view-admin-classes" class="view" data-role="admin">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Classes</h1>
+                <p class="muted">Create and manage class schedules. Changes notify enrolled students automatically.</p>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 id="classFormTitle">Add class</h2>
+                  <p class="muted small">Fill in schedule details. All fields marked * are required.</p>
+                </div>
+              </div>
+              <form id="classForm" class="form" novalidate>
+                <input type="hidden" name="id">
+                <div class="form-row">
+                  <label class="field">
+                    <span>Subject <span class="req">*</span></span>
+                    <select name="subject_id" id="classSubjectSelect" required>
+                      <option value="">Select a subject</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Teacher <span class="req">*</span></span>
+                    <select name="teacher_id" id="classTeacherSelect" required>
+                      <option value="">Select a teacher</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label class="field">
+                    <span>Class title <span class="req">*</span></span>
+                    <input type="text" name="title" required placeholder="e.g. Algebra - Group A">
+                  </label>
+                  <label class="field">
+                    <span>Room</span>
+                    <input type="text" name="room" placeholder="e.g. Room 2">
+                  </label>
+                </div>
+                <div class="form-row-3">
+                  <label class="field">
+                    <span>Day <span class="req">*</span></span>
+                    <select name="day_of_week" required>
+                      <option value="">Select day</option>
+                      <option value="Mon">Monday</option>
+                      <option value="Tue">Tuesday</option>
+                      <option value="Wed">Wednesday</option>
+                      <option value="Thu">Thursday</option>
+                      <option value="Fri">Friday</option>
+                      <option value="Sat">Saturday</option>
+                      <option value="Sun">Sunday</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Start time <span class="req">*</span></span>
+                    <input type="time" name="start_time" required>
+                  </label>
+                  <label class="field">
+                    <span>End time <span class="req">*</span></span>
+                    <input type="time" name="end_time" required>
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label class="field">
+                    <span>Capacity</span>
+                    <input type="number" name="capacity" min="1" max="500" value="30" placeholder="30">
+                  </label>
+                  <label class="field">
+                    <span>Status</span>
+                    <select name="status">
+                      <option value="active">Active</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field">
+                  <span>Notes</span>
+                  <textarea name="notes" rows="2" placeholder="Optional notes for this class"></textarea>
+                </label>
+                <div id="classFormError" class="form-error" role="alert" aria-live="polite"></div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="classSubmitBtn">Add class</button>
+                  <button type="button" class="btn btn-ghost hidden" id="classCancelBtn">Cancel edit</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>All classes</h2>
+                  <p class="muted small">View, edit, cancel, or inspect enrolled students.</p>
+                </div>
+                <button class="btn btn-ghost" type="button" id="refreshClassesBtn">Refresh</button>
+              </div>
+              <div class="filters-bar">
+                <label class="field field-small">
+                  <span>Status</span>
+                  <select id="adminClassStatusFilter">
+                    <option value="">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </label>
+                <label class="field field-search">
+                  <span>Search</span>
+                  <input type="search" id="adminClassSearch" placeholder="Search by title, subject, teacher...">
+                </label>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Class</th>
+                      <th>Subject</th>
+                      <th>Teacher</th>
+                      <th>Schedule</th>
+                      <th>Room</th>
+                      <th>Capacity</th>
+                      <th>Status</th>
+                      <th class="col-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="classesTableBody">
+                    <tr><td colspan="8" class="empty-cell">Loading...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel" id="classStudentsPanel">
+              <div class="panel-header">
+                <div>
+                  <h2>Enrolled students</h2>
+                  <p class="muted small" id="classStudentsSubtitle">Select “View students” on a class to see enrolled students.</p>
+                </div>
+                <button class="btn btn-ghost hidden" type="button" id="closeClassStudentsBtn">Close</button>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Email</th>
+                      <th>Enrollment status</th>
+                      <th>Requested</th>
+                    </tr>
+                  </thead>
+                  <tbody id="classStudentsTableBody">
+                    <tr><td colspan="4" class="empty-cell">No class selected.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ ADMIN: ENROLLMENTS ============ -->
+          <section id="view-admin-enrollments" class="view" data-role="admin">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Enrollments</h1>
+                <p class="muted">Review student enrollment requests and approve or reject them.</p>
+              </div>
+              <button class="btn btn-ghost" type="button" id="refreshEnrollmentsBtn">Refresh</button>
+            </div>
+
+            <div class="panel">
+              <div class="filters-bar">
+                <label class="field field-small">
+                  <span>Status</span>
+                  <select id="adminEnrollmentStatusFilter">
+                    <option value="">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </label>
+                <label class="field field-search">
+                  <span>Search</span>
+                  <input type="search" id="adminEnrollmentSearch" placeholder="Search by student, class, subject...">
+                </label>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Student</th>
+                      <th>Email</th>
+                      <th>Class</th>
+                      <th>Schedule</th>
+                      <th>Requested</th>
+                      <th>Status</th>
+                      <th class="col-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminEnrollmentsTableBody">
+                    <tr><td colspan="7" class="empty-cell">Loading...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ ADMIN: ANNOUNCEMENTS ============ -->
+          <section id="view-admin-announcements" class="view" data-role="admin">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h1>Announcements</h1>
+                <p class="muted">Publish announcements visible to all students.</p>
+              </div>
+            </div>
+
+            <div class="split-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2>Publish announcement</h2>
+                    <p class="muted small">Share updates, reminders, or centre news.</p>
+                  </div>
+                </div>
+                <form id="announcementForm" class="form" novalidate>
+                  <label class="field">
+                    <span>Title <span class="req">*</span></span>
+                    <input type="text" name="title" required placeholder="Announcement title">
+                  </label>
+                  <label class="field">
+                    <span>Message <span class="req">*</span></span>
+                    <textarea name="body" rows="5" required placeholder="Write the announcement..."></textarea>
+                  </label>
+                  <div id="announcementFormError" class="form-error" role="alert" aria-live="polite"></div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" id="announcementSubmitBtn">Publish</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <div>
+                    <h2>Published announcements</h2>
+                    <p class="muted small">Newest first.</p>
+                  </div>
+                  <button class="btn btn-ghost" type="button" id="refreshAdminAnnouncementsBtn">Refresh</button>
+                </div>
+                <div id="adminAnnouncementsList" class="announcement-list">
+                  <div class="empty-state">Loading...</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ STUDENT: BROWSE CLASSES ============ -->
+          <section id="view-browse" class="view" data-role="student">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Student</p>
+                <h1>Browse classes</h1>
+                <p class="muted">Explore available classes and request enrollment.</p>
+              </div>
+              <button class="btn btn-ghost" type="button" id="refreshBrowseBtn">Refresh</button>
+            </div>
+
+            <div class="panel">
+              <div class="filters-bar">
+                <label class="field field-search">
+                  <span>Search</span>
+                  <input type="search" id="browseSearch" placeholder="Search by class, subject, teacher...">
+                </label>
+                <label class="field field-small">
+                  <span>Subject</span>
+                  <select id="browseSubjectFilter">
+                    <option value="">All subjects</option>
+                  </select>
+                </label>
+                <label class="field field-small">
+                  <span>Teacher</span>
+                  <select id="browseTeacherFilter">
+                    <option value="">All teachers</option>
+                  </select>
+                </label>
+                <label class="field field-small">
+                  <span>Day</span>
+                  <select id="browseDayFilter">
+                    <option value="">Any day</option>
+                    <option value="Mon">Monday</option>
+                    <option value="Tue">Tuesday</option>
+                    <option value="Wed">Wednesday</option>
+                    <option value="Thu">Thursday</option>
+                    <option value="Fri">Friday</option>
+                    <option value="Sat">Saturday</option>
+                    <option value="Sun">Sunday</option>
+                  </select>
+                </label>
+                <label class="field-inline" style="padding-bottom:0.6rem;">
+                  <input type="checkbox" id="browseShowCancelled">
+                  <span>Show cancelled</span>
+                </label>
+              </div>
+              <div id="browseClassesContainer" class="cards-grid">
+                <div class="empty-state">Loading classes...</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ STUDENT: MY TIMETABLE ============ -->
+          <section id="view-my-timetable" class="view" data-role="student">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Student</p>
+                <h1>My timetable</h1>
+                <p class="muted">Your personal schedule. Only approved, active classes appear here.</p>
+              </div>
+              <button class="btn btn-ghost" type="button" id="refreshTimetableBtn">Refresh</button>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Weekly schedule</h2>
+                  <p class="muted small" id="timetableSummary">Classes you are enrolled in, grouped by day.</p>
+                </div>
+              </div>
+              <div id="timetableContainer" class="timetable-grid">
+                <div class="empty-state">Loading timetable...</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ STUDENT: MY ENROLLMENTS ============ -->
+          <section id="view-my-enrollments" class="view" data-role="student">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Student</p>
+                <h1>My enrollments</h1>
+                <p class="muted">Track your enrollment requests and their status.</p>
+              </div>
+              <button class="btn btn-ghost" type="button" id="refreshMyEnrollmentsBtn">Refresh</button>
+            </div>
+
+            <div class="panel">
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Class</th>
+                      <th>Subject</th>
+                      <th>Teacher</th>
+                      <th>Schedule</th>
+                      <th>Status</th>
+                      <th>Requested</th>
+                    </tr>
+                  </thead>
+                  <tbody id="myEnrollmentsBody">
+                    <tr><td colspan="6" class="empty-cell">Loading...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ STUDENT: NOTIFICATIONS ============ -->
+          <section id="view-notifications" class="view" data-role="student">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Student</p>
+                <h1>Notifications</h1>
+                <p class="muted">Updates about your classes and enrollment requests.</p>
+              </div>
+              <div class="page-header-actions">
+                <button class="btn btn-ghost" type="button" id="refreshNotificationsBtn">Refresh</button>
+                <button class="btn btn-secondary" type="button" id="markAllNotifsReadBtn">Mark all as read</button>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div id="notificationsContainer" class="notif-list">
+                <div class="empty-state">Loading notifications...</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ STUDENT: ANNOUNCEMENTS ============ -->
+          <section id="view-announcements" class="view" data-role="student">
+            <div class="page-header">
+              <div>
+                <p class="eyebrow">Student</p>
+                <h1>Announcements</h1>
+                <p class="muted">News and updates from the centre.</p>
+              </div>
+              <button class="btn btn-ghost" type="button" id="refreshAnnouncementsBtn">Refresh</button>
+            </div>
+
+            <div class="panel">
+              <div id="announcementsContainer" class="announcement-list">
+                <div class="empty-state">Loading announcements...</div>
+              </div>
+            </div>
+          </section>
+
+        </main>
+      </div>
+    </div>
+
+    <footer class="app-footer">
+      <span>DARSLY v0.1</span>
+      <span class="muted"> &middot; Local prototype &middot; Official class information is managed by the centre.</span>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/admin.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

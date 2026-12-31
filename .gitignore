@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+
+# SQLite runtime DB
+database/*.db
+*.sqlite
+*.sqlite3
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs / local
+*.log
+.env
+.env.*
+!.env.example
+
+# Test/runtime artifacts
+.pytest_cache/
+.coverage
+htmlcov/

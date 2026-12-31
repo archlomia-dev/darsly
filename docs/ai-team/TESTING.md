@@ -107,3 +107,18 @@ Report in Team Hub chat with:
 - steps
 - expected vs actual
 - error/log snippet
+
+
+## Public E2E smoke (AGENT_08, 2026-12-31, task tsk_1f9e76a13e5a)
+
+### Targets
+- Pages frontend: https://archlomia-dev.github.io/darsly/ (200). `config.js` sets `window.DARSLY_API_BASE = "https://quad-suggestions-julia-explicit.trycloudflare.com"`.
+- Public backend (Cloudflare tunnel): https://quad-suggestions-julia-explicit.trycloudflare.com
+
+### Results
+- `DARSLY_BASE_URL=https://quad-suggestions-julia-explicit.trycloudflare.com .venv/bin/python tests/smoke_api.py` → **PASS (17/17)**.
+- CORS preflight (Origin: https://archlomia-dev.github.io, POST /api/auth/login) → **200** with `access-control-allow-origin: https://archlomia-dev.github.io`, allowed headers/methods present.
+- Pages-origin register/login simulation (curl with Origin header): `POST /api/auth/register` → **201** with token/user; `POST /api/auth/login` → **200** with token/user. Confirms Pages frontend can create account/login against configured public backend.
+
+### Caveat
+- The public backend URL is a `trycloudflare.com` tunnel; it may change if the tunnel restarts. Re-verify if Pages login stops working.

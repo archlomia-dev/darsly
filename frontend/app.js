@@ -16,7 +16,11 @@
     const fromStorage = localStorage.getItem('darsly_api_base') || '';
     const meta = document.querySelector('meta[name="darsly-api-base"]');
     const fromMeta = meta ? (meta.getAttribute('content') || '') : '';
-    let base = (fromWindow || fromStorage || fromMeta || '').trim();
+    const host = location.hostname || '';
+    const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0';
+
+    // Explicit overrides (query/localStorage) always win.
+    let base = (fromStorage || '').trim();
     try {
       const q = new URLSearchParams(location.search);
       const fromQuery = (q.get('api') || '').trim();
@@ -25,6 +29,16 @@
         localStorage.setItem('darsly_api_base', fromQuery);
       }
     } catch (_) { /* ignore */ }
+
+    if (!base) {
+      // On local Flask dev, default to same-origin unless explicitly overridden.
+      // On static hosts (e.g. GitHub Pages), use configured window/meta base.
+      if (isLocal) {
+        base = '';
+      } else {
+        base = (fromWindow || fromMeta || '').trim();
+      }
+    }
     return base.replace(/\/+$/, '');
   }
   const API_BASE = resolveApiBase();

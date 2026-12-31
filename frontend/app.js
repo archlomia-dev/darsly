@@ -252,3 +252,203 @@
   }
 
   function renderAll() { renderPublic(); if (isAdmin()) renderAdmin(); }
+
+  // ---------- form ----------
+  function resetTeacherForm() {
+    editingId = null;
+    const form = $('teacherForm');
+    if (form) form.reset();
+    const idInput = form ? form.querySelector('input[name="id"]') : null;
+    if (idInput) idInput.value = '';
+    const title = $('teacherFormTitle');
+    if (title) title.textContent = 'Add teacher';
+    const saveBtn = $('teacherSaveBtn');
+    if (saveBtn) saveBtn.textContent = 'Save teacher';
+    const cancelBtn = $('teacherCancelBtn');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    const err = $('teacherFormError');
+    if (err) { err.textContent = ''; err.classList.remove('visible'); }
+    // reset day inputs
+    DAYS.forEach(d => setDayInputs(d, {start:'',end:'',off:false}));
+  }
+
+  function getDayInputs(day) {
+    const form = $('teacherForm'); if (!form) return {start:'',end:'',off:false};
+    const start = form.querySelector(`[name="${day}_start"]`);
+    const end = form.querySelector(`[name="${day}_end"]`);
+    const off = form.querySelector(`[name="${day}_off"]`);
+    return {
+      start: start ? start.value : '',
+      end: end ? end.value : '',
+      off: off ? !!off.checked : false
+    };
+  }
+
+  function setDayInputs(day, v) {
+    const form = $('teacherForm'); if (!form) return;
+    const start = form.querySelector(`[name="${day}_start"]`);
+    const end = form.querySelector(`[name="${day}_end"]`);
+    const off = form.querySelector(`[name="${day}_off"]`);
+    if (start) start.value = v && v.start ? v.start : '';
+    if (end) end.value = v && v.end ? v.end : '';
+    if (off) off.checked = !!(v && v.off);
+    syncDayDisabled(day);
+  }
+
+  function syncDayDisabled(day) {
+    const form = $('teacherForm'); if (!form) return;
+    const off = form.querySelector(`[name="${day}_off"]`);
+    const start = form.querySelector(`[name="${day}_start"]`);
+    const end = form.querySelector(`[name="${day}_end"]`);
+    const row = form.querySelector(`.schedule-editor-row[data-day="${day}"]`);
+    const isOff = off && off.checked;
+    if (start) { start.disabled = isOff; if (isOff) start.value = ''; }
+    if (end) { end.disabled = isOff; if (isOff) end.value = ''; }
+    if (row) row.classList.toggle('is-off', isOff);
+  }
+
+  function readScheduleFromForm() {
+    const schedule = {};
+    DAYS.forEach(d => { schedule[d] = getDayInputs(d); });
+    return schedule;
+  }
+
+  function fillFormFromTeacher(t) {
+    const form = $('teacherForm'); if (!form) return;
+    form.querySelector('input[name="id"]').value = t.id;
+    form.querySelector('input[name="name"]').value = t.name || '';
+    const notes = form.querySelector('input[name="notes"]');
+    if (notes) notes.value = t.notes || '';
+    const s = t.schedule || emptySchedule();
+    DAYS.forEach(d => setDayInputs(d, s[d] || {start:'',end:'',off:false}));
+  }
+
+  function startEdit(id) {
+    const t = teachers.find(x => x.id === id);
+    if (!t) return;
+    editingId = id;
+    fillFormFromTeacher(t);
+    const title = $('teacherFormTitle'); if (title) title.textContent = 'Edit teacher';
+    const saveBtn = $('teacherSaveBtn'); if (saveBtn) saveBtn.textContent = 'Update teacher';
+    const cancelBtn = $('teacherCancelBtn'); if (cancelBtn) cancelBtn.classList.remove('hidden');
+    const err = $('teacherFormError'); if (err) { err.textContent=''; err.classList.remove('visible'); }
+    const name = $('teacherForm') ? $('teacherForm').querySelector('input[name="name"]') : null;
+    if (name) name.focus();
+    showView('admin');
+  }
+
+  function validateSchedule(schedule) {
+    for (const d of DAYS) {
+      const v = schedule[d] || {};
+      if (v.off) continue;
+      if ((v.start && !v.end) || (!v.start && v.end)) {
+        return `Please set both start and end time for ${DAY_LABELS[d]}, or mark it as day off.`;
+      }
+      if (v.start && v.end && v.start >= v.end) {
+        return `End time must be after start time for ${DAY_LABELS[d]}.`;
+      }
+    }
+    return '';
+  }
+
+  function upsertTeacher(payload) {
+    const name = String(payload.name || '').trim();
+    const notes = String(payload.notes || '').trim();
+    const schedule = payload.schedule || emptySchedule();
+    if (!name) return { ok:false, error:'Teacher name is required.' };
+
+    const schedErr = validateSchedule(schedule);
+    if (schedErr) return { ok:false, error:schedErr };
+
+    // allow saving even if all days are empty/off? yes, but warn not necessary; schedule can be empty
+    if (editingId) {
+      const idx = teachers.findIndex(t => t.id === editingId);
+      if (idx === -1) return { ok:false, error:'Teacher not found.' };
+      teachers[idx] = { ...teachers[idx], name, notes, schedule };
+      saveTeachers(teachers);
+      return { ok:true, message:'Teacher updated.' };
+    }
+    teachers.push({ id: uid(), name, notes, schedule, legacy:'' });
+    saveTeachers(teachers);
+    return { ok:true, message:'Teacher added.' };
+  }
+
+  function deleteTeacher(id) {
+    const t = teachers.find(x => x.id === id); if (!t) return;
+    const ok = window.confirm(`Delete "${t.name}" from the schedule?`);
+    if (!ok) return;
+    teachers = teachers.filter(x => x.id !== id);
+    saveTeachers(teachers);
+    if (editingId === id) resetTeacherForm();
+    renderAll();
+    showMessage('Teacher deleted.', 'success');
+  }
+
+  // ---------- events ----------
+  function bindEvents() {
+    const navScheduleBtn = $('navScheduleBtn');
+    if (navScheduleBtn) navScheduleBtn.addEventListener('click', () => { showView('schedule'); renderPublic(); });
+
+    const navAdminBtn = $('navAdminBtn');
+    if (navAdminBtn) navAdminBtn.addEventListener('click', goAdmin);
+
+    const logoutBtn = $('logoutAdminBtn');
+    if (logoutBtn) logoutBtn.addEventListener('click', () => {
+      setAdmin(false); resetTeacherForm(); showView('schedule'); showMessage('Admin logged out.', 'success');
+    });
+
+    const loginForm = $('adminLoginForm');
+    if (loginForm) loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = $('adminLoginError'); if (err) { err.textContent=''; err.classList.remove('visible'); }
+      const pw = (new FormData(loginForm).get('password') || '').toString();
+      if (!pw) { if (err) { err.textContent='Password is required.'; err.classList.add('visible'); } return; }
+      if (pw !== ADMIN_PASSWORD) { if (err) { err.textContent='Incorrect password.'; err.classList.add('visible'); } return; }
+      setAdmin(true); loginForm.reset(); renderAdmin(); showView('admin'); showMessage('Admin access granted.', 'success');
+    });
+
+    const teacherForm = $('teacherForm');
+    if (teacherForm) teacherForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = $('teacherFormError'); if (err) { err.textContent=''; err.classList.remove('visible'); }
+      const fd = new FormData(teacherForm);
+      const result = upsertTeacher({ name: fd.get('name'), notes: fd.get('notes'), schedule: readScheduleFromForm() });
+      if (!result.ok) { if (err) { err.textContent = result.error; err.classList.add('visible'); } return; }
+      resetTeacherForm(); renderAll(); showMessage(result.message, 'success');
+    });
+
+    const cancelBtn = $('teacherCancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', resetTeacherForm);
+
+    const adminBody = $('adminTeachersBody');
+    if (adminBody) adminBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]'); if (!btn) return;
+      const id = btn.getAttribute('data-id'); const action = btn.getAttribute('data-action');
+      if (action === 'edit') startEdit(id);
+      if (action === 'delete') deleteTeacher(id);
+    });
+
+    const publicSearch = $('publicSearch');
+    if (publicSearch) publicSearch.addEventListener('input', renderPublic);
+    const adminSearch = $('adminSearch');
+    if (adminSearch) adminSearch.addEventListener('input', renderAdmin);
+
+    // day off toggles
+    DAYS.forEach(d => {
+      const form = $('teacherForm'); if (!form) return;
+      const off = form.querySelector(`[name="${d}_off"]`);
+      if (off) off.addEventListener('change', () => syncDayDisabled(d));
+    });
+  }
+
+  // ---------- init ----------
+  function init() {
+    bindEvents();
+    resetTeacherForm();
+    renderPublic();
+    showView('schedule');
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

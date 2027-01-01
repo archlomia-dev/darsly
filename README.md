@@ -48,3 +48,10 @@ This repo is compatible with GitHub Pages static hosting.
 ## Notes
 
 `backend/` and `database/` are legacy prototype files from the earlier Flask version and are **not required** for the static GitHub Pages site.
+
+## Shared GitHub DB (multi-device, no token in frontend)
+- Static GitHub Pages cannot write to GitHub directly. Use `worker/worker.js` (Cloudflare Worker).
+- Worker secrets: `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_BRANCH`, `DB_PATH=frontend/data/db.json`, `ADMIN_KEY`.
+- Frontend Admin panel: set API URL + Admin key (saved on that device only), then Sync shared DB.
+- Shared DB file: `frontend/data/db.json`. Worker endpoints: `GET/PUT /db` (admin key for write), `POST /register`, `POST /login`, `POST /profile`.
+- Never commit tokens. Frontend contains no GitHub token.

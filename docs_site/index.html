@@ -8,8 +8,8 @@
   <title>DARSLY | Classes Schedule</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=16">
-  <link rel="stylesheet" href="./student.css?v=16">
+  <link rel="stylesheet" href="./styles.css?v=17">
+  <link rel="stylesheet" href="./student.css?v=17">
 </head>
 <body>
   <div class="app">
@@ -436,6 +436,19 @@
                 </div>
               </div>
               <p class="muted small" style="margin-top:-.25rem;margin-bottom:.75rem;">Shared data: Export JSON then commit <code>frontend/data.json</code> to GitHub so everyone sees it. Import JSON to load saved data.</p>
+              <details style="margin-top:.5rem;">
+                <summary class="muted small" style="cursor:pointer;">Shared DB (GitHub via Worker) settings</summary>
+                <div class="form" style="margin-top:.75rem;">
+                  <label class="field"><span>API URL (Worker)</span><input id="apiBaseInput" class="input" placeholder="https://your-worker.workers.dev"></label>
+                  <label class="field"><span>Admin key (saved on this device only)</span><input id="apiAdminKeyInput" class="input" type="password" placeholder="Worker ADMIN_KEY"></label>
+                  <div class="form-actions">
+                    <button id="saveApiSettingsBtn" class="btn btn-secondary btn-sm" type="button">Save API settings</button>
+                    <button id="syncSharedDbBtn" class="btn btn-secondary btn-sm" type="button">Sync shared DB</button>
+                    <span id="apiSettingsStatus" class="muted small"></span>
+                  </div>
+                  <p class="muted small">No GitHub token in frontend. Token stays in Worker secret.</p>
+                </div>
+              </details>
               <div class="table-wrap">
                 <table class="table stack-mobile">
                   <thead>
@@ -467,10 +480,10 @@
             <div class="table-wrap">
               <table class="table stack-mobile">
                 <thead>
-                  <tr><th>Student</th><th>Bio</th><th>QR number</th><th>QR image</th><th>Presence</th><th>Last registered</th></tr>
+                  <tr><th>Student</th><th>Bio</th><th>QR number</th><th>QR image</th><th>Presence</th><th>Last registered</th><th>Actions</th></tr>
                 </thead>
                 <tbody id="adminStudentsPresenceBody">
-                  <tr><td colspan="6" class="empty-cell">No student data loaded.</td></tr>
+                  <tr><td colspan="7" class="empty-cell">No student data loaded.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -485,9 +498,9 @@
     </footer>
   </div>
 
-  <script src="./config.js?v=16"></script>
-  <script src="./app.js?v=16"></script>
-  <script src="./student.js?v=16"></script>
+  <script src="./config.js?v=17"></script>
+  <script src="./app.js?v=17"></script>
+  <script src="./student.js?v=17"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

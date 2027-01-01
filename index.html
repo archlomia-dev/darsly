@@ -8,8 +8,8 @@
   <title>DARSLY | Classes Schedule</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=11">
-  <link rel="stylesheet" href="./student.css?v=11">
+  <link rel="stylesheet" href="./styles.css?v=13">
+  <link rel="stylesheet" href="./student.css?v=13">
 </head>
 <body>
   <div class="app">
@@ -55,10 +55,10 @@
             <table class="table schedule-table stack-mobile">
               <thead>
                 <tr>
-                  <th>Class</th>
-                  <th>Teacher</th>
                   <th>Day</th>
                   <th>Time</th>
+                  <th>Teacher</th>
+                  <th>Class</th>
                 </tr>
               </thead>
               <tbody id="publicClassesBody">
@@ -159,7 +159,7 @@
             <div class="table-wrap">
               <table class="table schedule-table stack-mobile">
                 <thead>
-                  <tr><th>Class</th><th>Teacher</th><th>Day</th><th>Time</th></tr>
+                  <tr><th>Day</th><th>Time</th><th>Teacher</th><th>Class</th></tr>
                 </thead>
                 <tbody id="studentTimetableBody">
                   <tr><td colspan="4" class="empty-cell">Select classes to see your personal timetable.</td></tr>
@@ -173,17 +173,29 @@
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2>Choose your classes</h2>
-                <p class="muted small">Pick the classes you attend. Your timetable will only show selected classes. You cannot add teachers/classes.</p>
-              </div>
-              <div class="toolbar">
-                <input id="studentTeacherSearch" class="input" type="search" placeholder="Search class or teacher..." aria-label="Search classes">
+                <h2>Choose your class & teacher</h2>
+                <p class="muted small">Choose a class, then choose a teacher. Your timetable will show that table.</p>
               </div>
             </div>
             <div id="studentTeachersMsg" class="muted small" style="padding:0 0 .75rem 0;"></div>
-            <div id="studentTeacherList" class="teacher-select-list"></div>
+            <div id="studentTeacherList" class="teacher-select-list">
+            <div class="form-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+              <label class="field">
+                <span>Class</span>
+                <select id="studentClassSelect" class="input">
+                  <option value="">Select a class...</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Teacher</span>
+                <select id="studentTeacherSelect" class="input">
+                  <option value="">Select a teacher...</option>
+                </select>
+              </label>
+            </div>
+            </div>
             <div class="form-actions" style="margin-top:1rem;">
-              <button id="saveStudentTeachersBtn" class="btn btn-primary" type="button">Save my classes</button>
+              <button id="saveStudentTeachersBtn" class="btn btn-primary" type="button">Save my selection</button>
               <span id="studentTeachersSaveStatus" class="muted small" aria-live="polite"></span>
             </div>
           </div>
@@ -200,7 +212,7 @@
             <div class="table-wrap">
               <table class="table schedule-table stack-mobile">
                 <thead>
-                  <tr><th>Class</th><th>Teacher</th><th>Day</th><th>Time</th></tr>
+                  <tr><th>Day</th><th>Time</th><th>Teacher</th><th>Class</th></tr>
                 </thead>
                 <tbody id="studentAllClassesBody">
                   <tr><td colspan="4" class="empty-cell">No classes added yet.</td></tr>
@@ -249,6 +261,10 @@
                   <span id="studentProfileSaveStatus" class="muted small" aria-live="polite"></span>
                 </div>
               </form>
+            </div>
+
+            <div class="inline-notice inline-notice-info" style="margin-top:1rem;">
+              <strong>Next step:</strong> Open the <button type="button" class="btn btn-secondary btn-sm" id="goChooseClassesBtn" style="margin-left:.35rem;">Choose classes</button> tab to pick your classes, then Save. Your timetable will show only selected classes.
             </div>
 
             <hr class="divider">
@@ -330,13 +346,13 @@
         <div class="page-header">
           <div>
             <p class="eyebrow">Admin</p>
-            <h1>Manage teachers & classes</h1>
-            <p class="muted">Add teachers, then add classes (class name, teacher, day, clock time). Multiple classes per day are supported.</p>
+            <h1>Manage classes & schedule</h1>
+            <p class="muted">Create classes by name, then build the teacher schedule table (days/times/teacher/class).</p>
           </div>
         </div>
 
         <div class="admin-tabs" role="tablist" aria-label="Admin sections">
-          <button id="adminTabSchedules" class="btn btn-secondary admin-tab active" type="button" role="tab" aria-selected="true" aria-controls="adminSchedulesPanel">Classes</button>
+          <button id="adminTabSchedules" class="btn btn-secondary admin-tab active" type="button" role="tab" aria-selected="true" aria-controls="adminSchedulesPanel">Schedule builder</button>
           <button id="adminTabStudents" class="btn btn-ghost admin-tab" type="button" role="tab" aria-selected="false" aria-controls="adminStudentsPanel">Students &amp; Presence</button>
         </div>
 
@@ -345,140 +361,84 @@
             <div class="panel">
               <div class="panel-header">
                 <div>
-                  <h2 id="teacherFormTitle">Add class</h2>
-                  <p class="muted small">Create a teacher first, then add classes for that teacher.</p>
+                  <h2>Create class</h2>
+                  <p class="muted small">Step 1: create a class by name only, then press Create.</p>
                 </div>
               </div>
-                            <form id="teacherForm" class="form" novalidate>
-                <input type="hidden" name="id">
-                <input type="hidden" name="class_id">
-                <label class="field">
-                  <span>Teacher name <span class="req">*</span></span>
-                  <input type="text" name="name" required placeholder="Teacher name">
-                </label>
+              <form id="classForm" class="form" novalidate>
                 <label class="field">
                   <span>Class name <span class="req">*</span></span>
-                  <input type="text" name="class_name" required placeholder="e.g. Math">
+                  <input type="text" name="className" required placeholder="e.g. Math">
                 </label>
-                <div class="form-row-2" style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
-                  <label class="field">
-                    <span>Day <span class="req">*</span></span>
-                    <select name="day" class="input" required>
-                      <option value="Sun">Sunday</option>
-                      <option value="Mon">Monday</option>
-                      <option value="Tue">Tuesday</option>
-                      <option value="Wed">Wednesday</option>
-                      <option value="Thu">Thursday</option>
-                      <option value="Fri">Friday</option>
-                      <option value="Sat">Saturday</option>
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>Start time <span class="req">*</span></span>
-                    <input type="time" name="start_time" class="input" required>
-                  </label>
-                </div>
-                <label class="field">
-                  <span>End time (optional)</span>
-                  <input type="time" name="end_time" class="input">
-                </label>
-                <p class="form-hint">Add multiple classes for the same teacher (same day or different days).</p>
-
-                <div id="teacherFormError" class="form-error" role="alert" aria-live="polite"></div>
+                <div id="classFormError" class="form-error" role="alert" aria-live="polite"></div>
                 <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="teacherSaveBtn">Add class</button>
-                  <button type="button" class="btn btn-ghost hidden" id="teacherCancelBtn">Cancel edit</button>
+                  <button type="submit" class="btn btn-primary">Create</button>
                 </div>
               </form>
+              <div id="classCatalogList" class="muted small" style="margin-top:.75rem;"></div>
 
               <hr class="divider">
 
               <div class="panel-header" style="padding:0; margin-bottom:.75rem;">
                 <div>
-                  <h2 id="classFormTitle">Add class</h2>
-                  <p class="muted small">Choose class name, teacher, day and clock time. Same teacher can have multiple classes in one day.</p>
+                  <h2>Build teacher schedule</h2>
+                  <p class="muted small">Step 2: enter teacher name/note, choose a class, set each day timing or day off. Repeat for next class, then press Save.</p>
                 </div>
               </div>
-              <form id="classForm" class="form" novalidate>
-                <input type="hidden" name="id">
+              <form id="scheduleBuilderForm" class="form" novalidate>
                 <label class="field">
-                  <span>Class name <span class="req">*</span></span>
-                  <input type="text" name="className" required placeholder="e.g. Math">
+                  <span>Teacher name <span class="req">*</span></span>
+                  <input type="text" name="teacherName" required placeholder="Teacher name">
                 </label>
                 <label class="field">
-                  <span>Teacher <span class="req">*</span></span>
-                  <select name="teacherId" id="classTeacherSelect" class="input" required>
-                    <option value="">Select teacher...</option>
+                  <span>Note (optional)</span>
+                  <input type="text" name="teacherNote" placeholder="Note (optional)">
+                </label>
+                <label class="field">
+                  <span>Choose class <span class="req">*</span></span>
+                  <select name="classId" id="scheduleClassSelect" class="input" required>
+                    <option value="">Select class...</option>
                   </select>
                 </label>
-                <label class="field">
-                  <span>Day <span class="req">*</span></span>
-                  <select name="day" class="input" required>
-                    <option value="Sun">Sunday</option>
-                    <option value="Mon">Monday</option>
-                    <option value="Tue">Tuesday</option>
-                    <option value="Wed">Wednesday</option>
-                    <option value="Thu">Thursday</option>
-                    <option value="Fri">Friday</option>
-                    <option value="Sat">Saturday</option>
-                  </select>
-                </label>
-                <div class="form-row">
-                  <label class="field">
-                    <span>Start time <span class="req">*</span></span>
-                    <input type="time" name="startTime" class="input" required>
-                  </label>
-                  <label class="field">
-                    <span>End time (optional)</span>
-                    <input type="time" name="endTime" class="input">
-                  </label>
+                <div class="schedule-editor">
+                  <div class="schedule-editor-head">
+                    <span>Day</span><span>Start</span><span>End</span><span>Day off</span>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Sun"><label class="day-label">Sunday</label><input type="time" name="Sun_start" class="input time-input"><input type="time" name="Sun_end" class="input time-input"><label class="check"><input type="checkbox" name="Sun_off"> Off</label></div>
+                  <div class="schedule-editor-row" data-day="Mon"><label class="day-label">Monday</label><input type="time" name="Mon_start" class="input time-input"><input type="time" name="Mon_end" class="input time-input"><label class="check"><input type="checkbox" name="Mon_off"> Off</label></div>
+                  <div class="schedule-editor-row" data-day="Tue"><label class="day-label">Tuesday</label><input type="time" name="Tue_start" class="input time-input"><input type="time" name="Tue_end" class="input time-input"><label class="check"><input type="checkbox" name="Tue_off"> Off</label></div>
+                  <div class="schedule-editor-row" data-day="Wed"><label class="day-label">Wednesday</label><input type="time" name="Wed_start" class="input time-input"><input type="time" name="Wed_end" class="input time-input"><label class="check"><input type="checkbox" name="Wed_off"> Off</label></div>
+                  <div class="schedule-editor-row" data-day="Thu"><label class="day-label">Thursday</label><input type="time" name="Thu_start" class="input time-input"><input type="time" name="Thu_end" class="input time-input"><label class="check"><input type="checkbox" name="Thu_off"> Off</label></div>
+                  <div class="schedule-editor-row" data-day="Fri"><label class="day-label">Friday</label><input type="time" name="Fri_start" class="input time-input"><input type="time" name="Fri_end" class="input time-input"><label class="check"><input type="checkbox" name="Fri_off"> Off</label></div>
+                  <div class="schedule-editor-row" data-day="Sat"><label class="day-label">Saturday</label><input type="time" name="Sat_start" class="input time-input"><input type="time" name="Sat_end" class="input time-input"><label class="check"><input type="checkbox" name="Sat_off"> Off</label></div>
                 </div>
-                <div id="classFormError" class="form-error" role="alert" aria-live="polite"></div>
+                <div id="scheduleBuilderError" class="form-error" role="alert" aria-live="polite"></div>
                 <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="classSaveBtn">Save class</button>
-                  <button type="button" class="btn btn-ghost hidden" id="classCancelBtn">Cancel edit</button>
+                  <button type="submit" class="btn btn-primary">Save</button>
+                  <button type="button" class="btn btn-ghost" id="clearScheduleBuilderBtn">Clear form</button>
                 </div>
+                <p class="muted small">Tip: after saving, choose another class (same teacher) and Save again to add more rows.</p>
               </form>
             </div>
 
             <div class="panel">
               <div class="panel-header">
                 <div>
-                  <h2>Teachers</h2>
-                  <p class="muted small">Edit or delete a class.</p>
+                  <h2>Schedule table (all)</h2>
+                  <p class="muted small">Shows all entries at the same time: day, time, teacher, class.</p>
                 </div>
                 <div class="toolbar">
-                  <span id="adminTeacherCount" class="muted small">0 classes</span>
-                </div>
-              </div>
-              <div class="table-wrap" style="margin-bottom:1rem;">
-                <table class="table stack-mobile">
-                  <thead>
-                    <tr><th>Teacher</th><th>Notes</th><th class="col-actions">Actions</th></tr>
-                  </thead>
-                  <tbody id="adminTeachersBody">
-                    <tr><td colspan="3" class="empty-cell">No teachers added yet.</td></tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div class="panel-header" style="padding:0; margin-bottom:.75rem;">
-                <div>
-                  <h2>Classes</h2>
-                  <p class="muted small">All classes (multiple per day supported).</p>
-                </div>
-                <div class="toolbar">
-                  <span id="adminClassCount" class="muted small">0 classes</span>
-                  <input id="adminClassSearch" class="input" type="search" placeholder="Search..." aria-label="Search classes">
+                  <span id="adminClassCount" class="muted small">0 entries</span>
+                  <input id="adminClassSearch" class="input" type="search" placeholder="Search..." aria-label="Search schedule">
                 </div>
               </div>
               <div class="table-wrap">
                 <table class="table stack-mobile">
                   <thead>
-                    <tr><th>Class</th><th>Teacher</th><th>Day</th><th>Time</th><th class="col-actions">Actions</th></tr>
+                    <tr><th>Day</th><th>Time</th><th>Teacher</th><th>Class</th><th class="col-actions">Actions</th></tr>
                   </thead>
                   <tbody id="adminClassesBody">
-                    <tr><td colspan="5" class="empty-cell">No classes added yet.</td></tr>
+                    <tr><td colspan="5" class="empty-cell">No schedule entries yet.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -491,7 +451,7 @@
             <div class="panel-header">
               <div>
                 <h2>Students &amp; Presence</h2>
-                <p class="muted small">View student profiles, QR numbers, uploaded QR images, and presence registration status. (Admin only)</p>
+                <p class="muted small">View student profiles, QR numbers, uploaded QR images, and presence status. (Admin only)</p>
               </div>
               <div class="toolbar">
                 <span id="adminStudentsCount" class="muted small">0 students</span>
@@ -521,9 +481,9 @@
     </footer>
   </div>
 
-  <script src="./config.js?v=11"></script>
-  <script src="./app.js?v=11"></script>
-  <script src="./student.js?v=11"></script>
+  <script src="./config.js?v=13"></script>
+  <script src="./app.js?v=13"></script>
+  <script src="./student.js?v=13"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'darsly-v15';
+const CACHE_NAME = 'darsly-v16';
 const SHELL = [
   './',
   './index.html',

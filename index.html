@@ -8,8 +8,8 @@
   <title>DARSLY | Classes Schedule</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=13">
-  <link rel="stylesheet" href="./student.css?v=13">
+  <link rel="stylesheet" href="./styles.css?v=14">
+  <link rel="stylesheet" href="./student.css?v=14">
 </head>
 <body>
   <div class="app">
@@ -425,13 +425,17 @@
               <div class="panel-header">
                 <div>
                   <h2>Schedule table (all)</h2>
-                  <p class="muted small">Shows all entries at the same time: day, time, teacher, class.</p>
+                  <p class="muted small">Shows all entries at the same time: day, time, teacher, class. (Day off entries are hidden)</p>
                 </div>
                 <div class="toolbar">
                   <span id="adminClassCount" class="muted small">0 entries</span>
                   <input id="adminClassSearch" class="input" type="search" placeholder="Search..." aria-label="Search schedule">
+                  <button id="exportDataBtn" class="btn btn-ghost btn-sm" type="button">Export JSON</button>
+                  <button id="importDataBtn" class="btn btn-ghost btn-sm" type="button">Import JSON</button>
+                  <input id="importDataFile" type="file" accept="application/json" class="hidden">
                 </div>
               </div>
+              <p class="muted small" style="margin-top:-.25rem;margin-bottom:.75rem;">Shared data: Export JSON then commit <code>frontend/data.json</code> to GitHub so everyone sees it. Import JSON to load saved data.</p>
               <div class="table-wrap">
                 <table class="table stack-mobile">
                   <thead>
@@ -481,9 +485,9 @@
     </footer>
   </div>
 
-  <script src="./config.js?v=13"></script>
-  <script src="./app.js?v=13"></script>
-  <script src="./student.js?v=13"></script>
+  <script src="./config.js?v=14"></script>
+  <script src="./app.js?v=14"></script>
+  <script src="./student.js?v=14"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

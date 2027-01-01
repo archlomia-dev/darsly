@@ -11,14 +11,15 @@
 - Accounts: simple **username + password in localStorage**.
 - Watch for errors/mistakes: console errors, broken storage, stale service worker cache, mobile layout bugs.
 
-## NEW UPDATE: Classes System
-1. A teacher can have **multiple classes in the same day** (e.g. Math at 2:00 PM and another class same day) and classes on other days.
-2. Admin can add a class and must choose: **class name** (e.g. Math), **teacher**, **day**, and **clock time**.
-3. Student chooses **his classes** in profile so only his class timetable is visible.
-4. Student can still see **all teachers timing/work** (read-only).
-5. Students cannot add teachers/classes.
-6. Keep mobile-friendly UI with simple icons, clean buttons, simple animations, little glass effect.
-7. Keep student login/profile/QR working.
+## NEW UPDATE: Classes System (important UX)
+1. **Create class:** admin creates a class by **name only** (e.g. Math), then creates it. (No day/time at class creation.)
+2. **Build teacher schedule:** when setting teacher timing, admin selects a class (class1), activates days and adds timing; then selects another class (class2), activates days and sets timing; etc. Repeat for all classes.
+3. **Save to table:** press **Save** to store all of that in one schedule table.
+4. **Table view:** the table must show **all classes/timings at the same time** (all teachers/classes/days/times visible in one table).
+5. **Student:** student chooses **his classes** in profile so only his selected class timetable is visible.
+6. **Student read-only:** student can see **all teachers timing/work** table (read-only). Students cannot add teachers/classes.
+7. Keep mobile-friendly UI with simple icons, clean buttons, simple animations, little glass effect.
+8. Keep student login/profile/QR working.
 
 ## Working rules (VERY IMPORTANT)
 - **Only the user gives instructions to LEADER.** Others follow LEADER + Team Hub.

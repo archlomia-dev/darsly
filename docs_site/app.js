@@ -40,7 +40,7 @@
     (Array.isArray(sched)?sched:[]).forEach(e=>{ const n=String(e.className||'').trim(); if(n&&!byName.has(n.toLowerCase())){ const c={id:uid('cls_'),name:n}; list.push(c); byName.set(n.toLowerCase(),c);} });
     return list;
   }
-  function saveClassCatalog(list){ saveJson(CLASS_CATALOG_KEY, list.map(c=>({id:c.id,name:c.name}))); }
+  function saveClassCatalog(list){ saveJson(CLASS_CATALOG_KEY, list.map(c=>({id:c.id,name:c.name}))); autoSyncSharedDb(); }
 
   function loadTeachers(){
     const raw=loadJson(TEACHERS_KEY,[]); if(!Array.isArray(raw)) return [];
@@ -91,7 +91,7 @@
     }).filter(e=>e.teacherName && e.className && (e.off || e.startTime));
     return list;
   }
-  function saveSchedule(list){ saveJson(SCHEDULE_KEY, list.map(e=>({id:e.id,teacherId:e.teacherId||'',teacherName:e.teacherName,note:e.note||'',classId:e.classId||'',className:e.className,day:e.day,startTime:e.startTime||'',endTime:e.endTime||'',off:!!e.off,createdAt:e.createdAt||new Date().toISOString()}))); }
+  function saveSchedule(list){ saveJson(SCHEDULE_KEY, list.map(e=>({id:e.id,teacherId:e.teacherId||'',teacherName:e.teacherName,note:e.note||'',classId:e.classId||'',className:e.className,day:e.day,startTime:e.startTime||'',endTime:e.endTime||'',off:!!e.off,createdAt:e.createdAt||new Date().toISOString()}))); autoSyncSharedDb(); }
   function sortEntries(list){ return list.slice().sort((a,b)=>dayIndex(a.day)-dayIndex(b.day)||timeToMin(a.startTime)-timeToMin(b.startTime)||a.teacherName.localeCompare(b.teacherName)||a.className.localeCompare(b.className)); }
 
   let classCatalog=loadClassCatalog();
@@ -333,13 +333,23 @@
     try { return await apiFetch('/db', {method:'GET', headers: getAdminKey()?{'x-admin-key':getAdminKey()}:{}}); }
     catch(e){ console.warn('shared db load failed', e); return null; }
   }
-  async function saveSharedDb(){
+  let _autoSyncTimer=null;
+  function autoSyncSharedDb(){
+    const base=getApiBase(); const key=getAdminKey(); if(!base||!key) return;
+    clearTimeout(_autoSyncTimer);
+    _autoSyncTimer=setTimeout(async function(){
+      try { await saveSharedDb(true); }
+      catch(e){ console.warn('Auto shared DB sync failed', e); var st=$('apiSettingsStatus'); if(st) st.textContent='Auto-sync failed: '+(e.message||'error'); }
+    }, 700);
+  }
+  async function saveSharedDb(silent){
     const base=getApiBase(); if(!base) return null;
-    const key=getAdminKey(); if(!key) { showMessage('Set Admin key to save shared DB.', 'error'); return null; }
+    const key=getAdminKey(); if(!key) { if(!silent) showMessage('Set Admin key to save shared DB.', 'error'); return null; }
     refresh();
     const db={ version:1, updatedAt:new Date().toISOString(), classCatalog, schedule, users: loadJson('darsly_shared_users_cache',[]) };
     const out = await apiFetch('/db', {method:'PUT', headers:{'x-admin-key':key}, body:JSON.stringify(db)});
-    showMessage('Shared DB saved to GitHub.', 'success');
+    var st=$('apiSettingsStatus'); if(st) st.textContent = silent ? 'Auto-synced to GitHub.' : 'Saved to GitHub.';
+    if(!silent) showMessage('Shared DB saved to GitHub.', 'success');
     return out;
   }
   async function hydrateFromSharedDb(){

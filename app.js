@@ -160,7 +160,7 @@
   function setAdmin(v){ window.__darsly_admin=!!v; try{ if(v) sessionStorage.setItem(ADMIN_SESSION_KEY,'1'); else sessionStorage.removeItem(ADMIN_SESSION_KEY);}catch{} }
   function showMessage(text,type){ const el=$('globalMessage'); if(!el) return; el.textContent=text; el.className='global-message '+(type==='error'?'global-message-error':'global-message-success'); el.classList.remove('hidden'); clearTimeout(showMessage._t); showMessage._t=setTimeout(()=>el.classList.add('hidden'),3200); }
   function clearMessage(){ const el=$('globalMessage'); if(!el) return; el.textContent=''; el.className='global-message hidden'; }
-  function showView(name){ const map={schedule:'scheduleView',login:'adminLoginView',admin:'adminView',student:'studentLoginView',studentLogin:'studentLoginView',studentRegister:'studentRegisterView',studentApp:'studentAppView'}; document.querySelectorAll('.view').forEach(v=>v.classList.remove('active')); const target=$(map[name]||name); if(target&&target.classList.contains('view')) target.classList.add('active'); else { const fb=$('scheduleView'); if(fb) fb.classList.add('active'); } const lb=$('logoutAdminBtn'); if(lb) lb.classList.toggle('hidden',!isAdmin()); const ab=$('navAdminBtn'); if(ab) ab.textContent=isAdmin()?'Admin panel':'Admin'; clearMessage(); }
+  function showView(name){ const map={schedule:'scheduleView',login:'adminLoginView',admin:'adminView',student:'studentLoginView',studentLogin:'studentLoginView',studentRegister:'studentRegisterView',studentApp:'studentAppView'}; document.querySelectorAll('.view').forEach(v=>{ v.classList.remove('active'); v.classList.add('hidden'); }); const target=$(map[name]||name); if(target&&target.classList.contains('view')){ target.classList.add('active'); target.classList.remove('hidden'); } else { const fb=$('scheduleView'); if(fb){ fb.classList.add('active'); fb.classList.remove('hidden'); } } const lb=$('logoutAdminBtn'); if(lb) lb.classList.toggle('hidden',!isAdmin()); const ab=$('navAdminBtn'); if(ab) ab.textContent=isAdmin()?'Admin panel':'Admin'; clearMessage(); }
   function goAdmin(){ if(isAdmin()){ renderAdmin(); showView('admin'); showAdminPanel('schedules'); } else showView('login'); }
 
   function renderPublic(){
@@ -344,8 +344,11 @@
 
   function init(){
     bind();
-    loadSharedData().then(function(){ refresh(); renderPublic(); if(isAdmin()) renderAdmin(); }).catch(function(){ renderPublic(); });
-    window.DARSLY_APP = { getClasses: function(){ refresh(); return sortEntries(schedule).filter(e=>!e.off).map(e=>({id:e.id, classId:e.classId, className:e.className, teacherId:e.teacherId, teacherName:e.teacherName, day:e.day, startTime:e.startTime, endTime:e.endTime, off:e.off, note:e.note})); }, getClassCatalog: function(){ refresh(); return classCatalog.slice(); }, getTeachers: function(){ refresh(); const map={}; schedule.forEach(e=>{ const k=e.teacherName.toLowerCase(); if(!map[k]) map[k]={id:e.teacherId||k,name:e.teacherName,notes:e.note||''}; }); return Object.values(map); }, refresh: function(){ renderPublic(); }, days:DAYS.slice(), dayLabels:DAY_LABELS };
+    loadSharedData().then(function(data){
+      if(!hasLocalSharedData() && data) applySharedData(data);
+      refresh(); renderPublic(); if(isAdmin()) renderAdmin();
+    }).catch(function(){ refresh(); renderPublic(); if(isAdmin()) renderAdmin(); });
+    window.DARSLY_APP = { getClasses: function(){ refresh(); return sortEntries(schedule).filter(e=>!e.off).map(e=>({id:e.id, classId:e.classId, className:e.className, teacherId:e.teacherId, teacherName:e.teacherName, day:e.day, startTime:e.startTime, endTime:e.endTime, off:e.off, note:e.note})); }, getClassCatalog: function(){ refresh(); return classCatalog.slice(); }, getTeachers: function(){ refresh(); const map={}; schedule.forEach(e=>{ const k=(e.teacherName||'').toLowerCase(); if(!map[k]) map[k]={id:e.teacherId||k,name:e.teacherName,notes:e.note||''}; }); return Object.values(map); }, refresh: function(){ refresh(); renderPublic(); renderAdmin(); }, exportSharedData: exportSharedData, importSharedDataFromFile: importSharedDataFromFile, days:DAYS.slice(), dayLabels:DAY_LABELS };
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

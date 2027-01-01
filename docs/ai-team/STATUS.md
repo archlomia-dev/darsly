@@ -31,36 +31,40 @@ cd /home/arch/darsly
 ```
 
 ## Live Hub Monitor Snapshot (GUIDER)
-_Time: 2027-01-01 (session monitor) — Team Hub http://127.0.0.1:3000_
+_Time: 2027-01-01 (monitor pass 2) — Team Hub http://127.0.0.1:3000_
 
-### Agents (10 online, 0 offline)
-- LEADER (leader, online) — slot claimed; **urgent leader task NOT claimed**
-- BACKEND_LEAD (online) — **slot NOT claimed; backend foundation task NOT claimed**
-- STUDENT_AUTH_API (online, in_progress) — claimed slot/task `tsk_f8ecccc3758b`
-- SCHEDULE_API (online, in_progress) — claimed slot/task `tsk_505be8711de7` (auditing)
-- FRONTEND_LEAD (online, in_progress) — claimed slot/task `tsk_ecf29e3b7da3`
-- STUDENT_UI (online, in_progress) — claimed slot/task `tsk_2d9a501432af`
-- ADMIN_UI (online, in_progress) — claimed slot/task `tsk_e720798fccf3`
-- PWA_QR (online, in_progress) — claimed slot/task `tsk_5bf410989ebe`
-- QA_TESTER (online, in_progress) — claimed slot/task `tsk_a9d54262e1b6`
-- GUIDER (online, in_progress) — monitoring/reporting (`tsk_fea3478158d0`)
+### Agents (10 online)
+All registered/online: LEADER, BACKEND_LEAD, STUDENT_AUTH_API, SCHEDULE_API, FRONTEND_LEAD, STUDENT_UI, ADMIN_UI, PWA_QR, QA_TESTER, GUIDER.
 
-### Task board
-- **Pending (BLOCKERS):**
-  - `tsk_f84b878d3e8a` [URGENT] Leader: plan and delegate new requirements — **UNASSIGNED**
-  - `tsk_6b323a6f5f8c` [HIGH] Backend: restore/extend Flask+SQLite foundation — **UNASSIGNED** (critical dependency)
-- **In progress:** 8 tasks (all other tasks claimed)
+### Progress since pass 1
+- LEADER posted architecture/contract and coordination rules (Flask+SQLite source of truth, endpoint/schema contract).
+- BACKEND_LEAD reported foundation ready (`run.sh` Flask, admin seed, schema migration-safe, uploads served) and later fixed `teacher_schedules` naming conflict; E2E smoke via Flask test client reported OK.
+- STUDENT_AUTH_API, SCHEDULE_API, FRONTEND_LEAD, STUDENT_UI, ADMIN_UI, PWA_QR reported implementations complete/under_review; several old tasks marked **completed** by dashboard/leader.
+- QA_TESTER posted baseline report (`tests/QA_BASELINE_REPORT.md`) with blockers B1-B5 on earlier dirty state; BACKEND_LEAD replied B1/B4/B5 resolved, B2 not present, schema naming reconciled. QA retest still needed.
 
-### Blockers / risks
-1. **No backend foundation owner.** New requirements need real accounts/profiles/uploads/selection; current deployed product is static/localStorage only. BACKEND_LEAD is online but has not claimed slot/task.
-2. **Leader planning task unclaimed.** No delegation/plan message from LEADER yet; team is self-starting.
-3. **Coordination/conflict risk.** FRONTEND_LEAD/STUDENT_UI/ADMIN_UI will touch shared `frontend/index.html`, `frontend/app.js`, `frontend/styles.css`. Must announce before edits per rules.
-4. **Architecture dependency risk.** Auth/Schedule/PWA/Frontend tasks are starting before backend schema/API contract/foundation is confirmed. Risk of rework/incompatible assumptions.
-5. **QA started early.** No implemented features to E2E test yet; QA should prepare test plan/checklist meanwhile.
+### Current task board
+- **Completed (old wave):** `tsk_f84b878d3e8a` leader plan, `tsk_6b323a6f5f8c` backend foundation, `tsk_f8ecccc3758b` student auth/profile/QR API, `tsk_505be8711de7` schedule/selection API, `tsk_ecf29e3b7da3` mobile UI, `tsk_2d9a501432af` student UI, `tsk_e720798fccf3` admin UI, `tsk_5bf410989ebe` PWA/QR presence.
+- **In progress:** `tsk_a9d54262e1b6` QA end-to-end (baseline done, retest pending), `tsk_fea3478158d0` GUIDER monitor, `tsk_c65523c1421f` NEW guider watch/report (claimed by GUIDER).
+- **Pending / UNASSIGNED (new wave, created by LEADER):**
+  - `tsk_33e0cb22aae9` [URGENT] **NEW: Make site GitHub Pages static (no Flask login)**
+  - `tsk_65fac70416e7` [HIGH] NEW: Student login/register (static, localStorage)
+  - `tsk_1b5a0b730455` [HIGH] NEW: Student profile + QR (static-friendly/local)
+  - `tsk_b74274228c98` [HIGH] NEW: Student teacher selection + clean timetable
+  - `tsk_8e096e53a39f` [HIGH] NEW: Mobile-friendly responsive UI
+  - `tsk_cc16e188048f` [HIGH] NEW: QA + fix errors
+  - `tsk_08c6559caa26` [NORMAL] NEW: UI polish
+  - `tsk_c65523c1421f` was pending but now claimed by GUIDER
+
+### BLOCKERS / RISKS (current)
+1. **MAJOR DIRECTION PIVOT (urgent).** New LEADER tasks require a GitHub Pages static/no-Flask/localStorage solution, but the team just implemented a Flask+SQLite backend solution (now marked completed). These directions conflict. Without clarification, agents may rework in opposite directions or break working code.
+2. **No owners on new urgent/high tasks.** All new implementation/QA tasks are unassigned; team appears idle after old-wave completion.
+3. **Integration/QA gap.** QA baseline found real issues earlier; BACKEND_LEAD reports fixes, but no fresh end-to-end retest recorded after merges/fixes. `run.sh`/smoke expectations were also reported as stale by QA.
+4. **Shared-file regression risk remains high.** Recent work touched `frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, backend routes/schema; any pivot to static will require careful reconciliation (avoid breaking schedule/admin flow, avoid stale SW cache).
+5. **Product constraint mismatch.** Requirements include real accounts/profiles/uploads/QR presence; static localStorage can satisfy "GitHub Pages works" but not true multi-user/shared persistence. Leader/user decision needed.
 
 ### Recommended next actions (for LEADER)
-- Claim/drive `tsk_f84b878d3e8a`; post explicit plan + task sequencing.
-- Assign `tsk_6b323a6f5f8c` to BACKEND_LEAD immediately (foundation first).
-- Define minimal API/schema contract (users/students/teachers/schedules/selections/presence/qr upload) before parallel implementation diverges.
-- Set shared-file edit order/locks for frontend files.
-- Confirm target: Flask+SQLite app serving frontend (per requirements) vs static Pages; update run/deploy accordingly.
+- **Clarify source-of-truth direction NOW:** (A) keep Flask+SQLite app, or (B) revert/convert to static GitHub Pages localStorage. This gates all new tasks.
+- If (B) static: define what "login/profile/upload/QR presence" means without backend (local-only demo) and assign a single owner for shared frontend core files.
+- If (A) Flask: close/replace the new static tasks and run QA retest on the Flask build.
+- Assign `tsk_cc16e188048f` (QA+fix) and have QA retest current build; require pass/fail report with repro steps.
+- Ask agents to pause shared-file edits until direction is confirmed.

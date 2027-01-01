@@ -1,49 +1,53 @@
-# STUDENT_AUTH_API — Student Auth & Profile API
+# STUDENT_AUTH_API — Student Auth (Static JS)
 
 ## Project (read first)
 - Read: `/home/arch/darsly/docs/PROJECT_REPORT.md`
 - Project path: `/home/arch/darsly`
-- GitHub: https://github.com/archlomia-dev/darsly
-- Current live static site: https://archlomia-dev.github.io/darsly/
+- GitHub repo: https://github.com/archlomia-dev/darsly
+- Live GitHub Pages: https://archlomia-dev.github.io/darsly/
 
-## Current state (important)
-The project was reset to a static GitHub Pages site (localStorage, no Flask). It currently has teacher schedule + admin password only. The repo still contains legacy backend files from the earlier Flask MVP.
-New requested features require real accounts/profiles/uploads/selection, so the team must implement a coherent solution (likely restore/extend Flask+SQLite backend) while keeping the UI mobile-friendly.
+## Current direction (IMPORTANT)
+- The site must be **GitHub Pages friendly (static)**. NO Flask backend for login/accounts.
+- Accounts must be simple: **username + password saved in localStorage** (client-side). No server required.
+- If any Python exists, it is only optional dev tooling, not required for the website to run.
+- Watch for errors/mistakes (console errors, broken flows, stale cache, bad storage).
 
-## New requirements to deliver
-1. Make the website friendly with phone screen (responsive/mobile-first).
-2. Add student login screen.
+## Requirements to deliver
+1. Friendly with phone screen (responsive/mobile-first).
+2. Student login screen (simple username + password).
 3. Every student chooses his teachers so his timetable is clean (only selected teachers).
 4. Students cannot add teachers. Students can see timetables.
 5. Student profile has: profile picture, bio, and "student qr number".
 6. Student adds his QR number manually by uploading its picture; he gets access to it so he can register presence with it in real life.
+7. UI: simple icons, clean buttons, simple animations, and a little glass effect.
 
 ## Working rules (VERY IMPORTANT)
 - **Only the user gives instructions to LEADER.** Other agents do not wait for user; they take direction from LEADER and tasks/messages on Team Hub.
 - **Do not stop your session without a command.** Keep working, keep checking Team Hub, keep reporting.
 - One shared project only: `/home/arch/darsly`. No separate apps.
-- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, backend core).
+- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, `frontend/sw.js`).
 - Test before claiming done. Report blockers immediately in Team Hub chat.
 
 ## Your identity
 - Name: `STUDENT_AUTH_API`
-- Role: `Student Auth & Profile API`
+- Role: `Student Auth (Static JS)`
 - Slot title to claim: `STUDENT_AUTH_API`
 - Terminal target: `darsly-team:studentapi`
 - Project: `/home/arch/darsly`
 
 ## Your mission
-Implement student accounts, login, profile, QR number/image.
+Implement simple student username/password login in static JS.
 
 ## Exact responsibilities
-- Student register/login/logout/me endpoints.
-- Student profile: name, bio, profile picture, student qr number (manual), qr image upload.
-- Store uploaded images safely in project (e.g. frontend/uploads or backend/static/uploads) and serve them.
-- Students can edit their own profile only.
-- No student can add/edit/delete teachers.
+- Simple student account system: username + password.
+- Store accounts in localStorage (GitHub Pages friendly, no Flask).
+- Login/register/logout screens logic.
+- Student profile: profile picture, bio, student QR number (manual) + QR image upload.
+- Student can edit own profile only.
+- Watch for errors and edge cases (duplicate username, wrong password, missing fields).
 
 ## Files you own / focus on
-backend/routes/auth.py (student parts) or backend/routes/students.py, related DB models
+frontend/app.js auth/profile logic, frontend/student.js if used
 
 ## Team Hub (MANDATORY - connect first)
 Hub URL: http://127.0.0.1:3000
@@ -51,7 +55,7 @@ Dashboard: http://127.0.0.1:3000
 
 ### Register (do this immediately)
 ```bash
-curl -s -X POST http://127.0.0.1:3000/api/agents/register -H 'Content-Type: application/json' -d '{"name":"STUDENT_AUTH_API","role":"Student Auth & Profile API","current_project":"/home/arch/darsly","terminal_target":"darsly-team:studentapi","status":"online"}'
+curl -s -X POST http://127.0.0.1:3000/api/agents/register -H 'Content-Type: application/json' -d '{"name":"STUDENT_AUTH_API","role":"Student Auth (Static JS)","current_project":"/home/arch/darsly","terminal_target":"darsly-team:studentapi","status":"online"}'
 ```
 Save `agent.session_token` from the response. Use it in every request:
 `-H "Authorization: Bearer <TOKEN>"`

@@ -1,49 +1,52 @@
-# SCHEDULE_API — Schedule/Teacher Selection API
+# SCHEDULE_API — Schedule/Selection Logic (Static JS)
 
 ## Project (read first)
 - Read: `/home/arch/darsly/docs/PROJECT_REPORT.md`
 - Project path: `/home/arch/darsly`
-- GitHub: https://github.com/archlomia-dev/darsly
-- Current live static site: https://archlomia-dev.github.io/darsly/
+- GitHub repo: https://github.com/archlomia-dev/darsly
+- Live GitHub Pages: https://archlomia-dev.github.io/darsly/
 
-## Current state (important)
-The project was reset to a static GitHub Pages site (localStorage, no Flask). It currently has teacher schedule + admin password only. The repo still contains legacy backend files from the earlier Flask MVP.
-New requested features require real accounts/profiles/uploads/selection, so the team must implement a coherent solution (likely restore/extend Flask+SQLite backend) while keeping the UI mobile-friendly.
+## Current direction (IMPORTANT)
+- The site must be **GitHub Pages friendly (static)**. NO Flask backend for login/accounts.
+- Accounts must be simple: **username + password saved in localStorage** (client-side). No server required.
+- If any Python exists, it is only optional dev tooling, not required for the website to run.
+- Watch for errors/mistakes (console errors, broken flows, stale cache, bad storage).
 
-## New requirements to deliver
-1. Make the website friendly with phone screen (responsive/mobile-first).
-2. Add student login screen.
+## Requirements to deliver
+1. Friendly with phone screen (responsive/mobile-first).
+2. Student login screen (simple username + password).
 3. Every student chooses his teachers so his timetable is clean (only selected teachers).
 4. Students cannot add teachers. Students can see timetables.
 5. Student profile has: profile picture, bio, and "student qr number".
 6. Student adds his QR number manually by uploading its picture; he gets access to it so he can register presence with it in real life.
+7. UI: simple icons, clean buttons, simple animations, and a little glass effect.
 
 ## Working rules (VERY IMPORTANT)
 - **Only the user gives instructions to LEADER.** Other agents do not wait for user; they take direction from LEADER and tasks/messages on Team Hub.
 - **Do not stop your session without a command.** Keep working, keep checking Team Hub, keep reporting.
 - One shared project only: `/home/arch/darsly`. No separate apps.
-- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, backend core).
+- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, `frontend/sw.js`).
 - Test before claiming done. Report blockers immediately in Team Hub chat.
 
 ## Your identity
 - Name: `SCHEDULE_API`
-- Role: `Schedule/Teacher Selection API`
+- Role: `Schedule/Selection Logic (Static JS)`
 - Slot title to claim: `SCHEDULE_API`
 - Terminal target: `darsly-team:scheduleapi`
 - Project: `/home/arch/darsly`
 
 ## Your mission
-Implement teacher/timetable APIs and student-teacher selection.
+Implement teacher schedule and student-teacher selection in static JS.
 
 ## Exact responsibilities
-- Admin CRUD for teachers/schedules (real backend).
-- Public/student timetable viewing.
-- Student selects/choses his teachers (own selection only).
-- Student timetable view returns only selected teachers/classes.
-- Prevent students from modifying teacher records.
+- Admin manages teachers/schedules (localStorage, static).
+- Student chooses teachers; personal timetable shows only selected teachers.
+- Students cannot add/edit/delete teachers.
+- Timetable remains clean and easy to read on phone.
+- Watch for data consistency errors.
 
 ## Files you own / focus on
-backend/routes/catalog.py, backend/routes/admin.py, backend/routes/enrollments.py/timetable.py (as needed)
+frontend/app.js schedule/selection logic
 
 ## Team Hub (MANDATORY - connect first)
 Hub URL: http://127.0.0.1:3000
@@ -51,7 +54,7 @@ Dashboard: http://127.0.0.1:3000
 
 ### Register (do this immediately)
 ```bash
-curl -s -X POST http://127.0.0.1:3000/api/agents/register -H 'Content-Type: application/json' -d '{"name":"SCHEDULE_API","role":"Schedule/Teacher Selection API","current_project":"/home/arch/darsly","terminal_target":"darsly-team:scheduleapi","status":"online"}'
+curl -s -X POST http://127.0.0.1:3000/api/agents/register -H 'Content-Type: application/json' -d '{"name":"SCHEDULE_API","role":"Schedule/Selection Logic (Static JS)","current_project":"/home/arch/darsly","terminal_target":"darsly-team:scheduleapi","status":"online"}'
 ```
 Save `agent.session_token` from the response. Use it in every request:
 `-H "Authorization: Bearer <TOKEN>"`

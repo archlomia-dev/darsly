@@ -124,6 +124,12 @@
 
   async function refreshTeachersFromApi(opts) {
     const options = opts || {};
+    // Static-first (GitHub Pages). Only try API when an explicit apiBase is configured.
+    if (!API_BASE) {
+      if (!options.keepExistingOnFail) teachers = loadTeachers();
+      useApiTeachers = false;
+      return { ok: false, source: 'local', error: 'static mode' };
+    }
     try {
       const data = await apiFetch('/api/teachers', { method: 'GET' });
       const raw = Array.isArray(data) ? data : (Array.isArray(data && data.teachers) ? data.teachers : null);
@@ -431,41 +437,128 @@
 
   let _adminStudentsCache = [];
 
+  function readLocalStudents() {
+    // Static/GitHub Pages mode: student accounts are stored in localStorage.
+    // Support a few likely key names used by student-auth implementations.
+    const keys = [
+      'darsly_students',
+      'darsly_users',
+      'darsly_accounts',
+      'darsly_student_accounts',
+      'darsly_auth_users'
+    ];
+    let list = [];
+    for (const key of keys) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        const arr = Array.isArray(parsed) ? parsed
+          : (parsed && Array.isArray(parsed.students) ? parsed.students
+          : (parsed && Array.isArray(parsed.users) ? parsed.users : null));
+        if (Array.isArray(arr) && arr.length) { list = arr; break; }
+      } catch (e) { /* ignore */ }
+    }
+
+    // Also merge single-profile records saved by student UI (common pattern)
+    const profileKeys = ['darsly_student_profile', 'darsly_profile', 'darsly_student_user'];
+    const seen = new Set();
+    const merged = [];
+    function add(item) {
+      const n = normalizeStudentRow(item);
+      if (!n) return;
+      const k = String(n.id || n.email || n.name || n.qrNumber || JSON.stringify(n.raw)).toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      merged.push(n);
+    }
+    list.forEach(add);
+    // If no account list, try per-user profile objects
+    if (merged.length === 0) {
+      for (const key of profileKeys) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) add(parsed);
+        } catch (e) {}
+      }
+    }
+    // Attach presence info from localStorage if present
+    try {
+      const presRaw = localStorage.getItem('darsly_presence') || localStorage.getItem('darsly_presence_logs') || localStorage.getItem('darsly_checkins');
+      if (presRaw) {
+        const pres = JSON.parse(presRaw);
+        const arr = Array.isArray(pres) ? pres : (pres && Array.isArray(pres.items) ? pres.items : []);
+        const byId = new Map();
+        arr.forEach(p => {
+          if (!p || typeof p !== 'object') return;
+          const id = String(p.student_id || p.user_id || p.id || p.email || p.username || '');
+          const prev = byId.get(id);
+          const ts = String(p.created_at || p.time || p.timestamp || p.last_registered_at || '');
+          if (!prev || ts >= (prev.ts || '')) byId.set(id, { status: p.status || p.presence_status || (p.present ? 'present' : ''), ts });
+        });
+        merged.forEach(s => {
+          const k = String(s.id || s.email || s.name || '');
+          const hit = byId.get(k) || byId.get(String(s.id || '')) || byId.get(String(s.email || ''));
+          if (hit) {
+            if (!s.presenceStatus) s.presenceStatus = hit.status || 'registered';
+            if (!s.lastSeen) s.lastSeen = hit.ts || '';
+          }
+        });
+      }
+    } catch (e) {}
+
+    // Ensure QR image/number from common local profile storage shapes
+    merged.forEach(s => {
+      if (s.qrImage && s.qrImage.startsWith('data:')) { /* ok */ }
+    });
+    return merged;
+  }
+
   async function loadAdminStudents() {
     const statusEl = $('adminStudentsStatus');
     if (statusEl) statusEl.textContent = 'Loading students...';
-    // Try likely admin endpoints. Backend agents may expose one of these.
-    const candidates = [
-      '/api/admin/students',
-      '/api/admin/students/presence',
-      '/api/students',
-      '/api/admin/users'
-    ];
-    let lastErr = null;
-    for (const path of candidates) {
-      try {
-        const data = await apiFetch(path, { method: 'GET' });
-        const rawList = Array.isArray(data) ? data
-          : (Array.isArray(data && data.students) ? data.students
-          : (Array.isArray(data && data.users) ? data.users
-          : (Array.isArray(data && data.items) ? data.items : [])));
-        const list = rawList.map(normalizeStudentRow).filter(Boolean);
-        _adminStudentsCache = list;
-        renderAdminStudents(list, { message: `Loaded from ${path}.` });
-        return;
-      } catch (err) {
-        lastErr = err;
-        // try next candidate on 404; for auth/other errors stop and show
-        if (err && err.status === 404) continue;
-        _adminStudentsCache = [];
-        renderAdminStudents([], { message: '', emptyMessage: `Could not load students (${err.message}). Make sure backend is running and you are logged in as admin.` });
-        return;
+
+    // Static/localStorage first (GitHub Pages direction)
+    const local = readLocalStudents();
+    if (local.length > 0) {
+      _adminStudentsCache = local;
+      renderAdminStudents(local, { message: 'Loaded from local browser storage (static mode).' });
+      return;
+    }
+
+    // Optional API fallback only when explicitly configured (dev mode)
+    if (API_BASE) {
+      const candidates = [
+        '/api/admin/students',
+        '/api/admin/students/presence',
+        '/api/students',
+        '/api/admin/users'
+      ];
+      for (const path of candidates) {
+        try {
+          const data = await apiFetch(path, { method: 'GET' });
+          const rawList = Array.isArray(data) ? data
+            : (Array.isArray(data && data.students) ? data.students
+            : (Array.isArray(data && data.users) ? data.users
+            : (Array.isArray(data && data.items) ? data.items : [])));
+          const list = rawList.map(normalizeStudentRow).filter(Boolean);
+          _adminStudentsCache = list;
+          renderAdminStudents(list, { message: `Loaded from ${path}.` });
+          return;
+        } catch (err) {
+          if (err && err.status === 404) continue;
+          _adminStudentsCache = [];
+          renderAdminStudents([], { message: '', emptyMessage: 'No local student data found. (API unavailable: ' + (err.message || 'error') + ')' });
+          return;
+        }
       }
     }
     _adminStudentsCache = [];
     renderAdminStudents([], {
-      message: '',
-      emptyMessage: 'Student/presence API not available yet. When backend is ready, this panel will show student profiles, QR numbers, QR images, and presence status.'
+      message: 'Static mode: no backend required.',
+      emptyMessage: 'No student accounts found in this browser yet. Student accounts/profiles will appear here after students register on this device.'
     });
   }
 
@@ -584,85 +677,84 @@
 
     const body = { name, notes, schedule: serializeSchedule(schedule) };
 
-    // Prefer backend API when available
-    try {
-      if (editingId) {
-        const data = await apiFetch('/api/admin/teachers/' + encodeURIComponent(editingId), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
-        const saved = normalizeTeacher((data && (data.teacher || data)) || { ...body, id: editingId });
-        const idx = teachers.findIndex(t => String(t.id) === String(editingId));
-        if (idx !== -1) teachers[idx] = saved || { ...teachers[idx], ...body, schedule };
-        useApiTeachers = true;
-        return { ok:true, message:'Teacher updated.' };
-      } else {
-        const data = await apiFetch('/api/admin/teachers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        });
-        const saved = normalizeTeacher((data && (data.teacher || data)) || { ...body, id: uid() });
-        if (saved) teachers.push(saved);
-        useApiTeachers = true;
-        return { ok:true, message:'Teacher added.' };
-      }
-    } catch (err) {
-      // If backend says unauthorized/forbidden/validation error, surface it.
-      if (err && err.status && err.status !== 404) {
-        // 404 means endpoint may not exist yet -> fall back to localStorage
-        if (err.status !== 404) {
-          // For 401/403/400/500 show message (except 404 handled below)
+    // Use backend API only when explicitly configured; default is static/localStorage.
+    if (API_BASE || useApiTeachers) {
+      try {
+        if (editingId) {
+          const data = await apiFetch('/api/admin/teachers/' + encodeURIComponent(editingId), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          const saved = normalizeTeacher((data && (data.teacher || data)) || { ...body, id: editingId });
+          const idx = teachers.findIndex(t => String(t.id) === String(editingId));
+          if (idx !== -1) teachers[idx] = saved || { ...teachers[idx], ...body, schedule };
+          useApiTeachers = true;
+          return { ok:true, message:'Teacher updated.' };
+        } else {
+          const data = await apiFetch('/api/admin/teachers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          const saved = normalizeTeacher((data && (data.teacher || data)) || { ...body, id: uid() });
+          if (saved) teachers.push(saved);
+          useApiTeachers = true;
+          return { ok:true, message:'Teacher added.' };
         }
+      } catch (err) {
+        if (err && err.status === 404) {
+          // endpoint missing -> fall through to localStorage
+        } else if (err && err.status && [400,401,403,409,422].includes(err.status)) {
+          return { ok:false, error: err.message || 'Could not save teacher.' };
+        } else if (useApiTeachers) {
+          return { ok:false, error: err.message || 'Could not save teacher.' };
+        }
+        // network/other error in optional API mode -> fall through to localStorage
       }
-      if (err && err.status === 404) {
-        // fall through to localStorage
-      } else if (err && err.status && [400,401,403,409,422].includes(err.status)) {
-        return { ok:false, error: err.message || 'Could not save teacher.' };
-      } else if (useApiTeachers) {
-        return { ok:false, error: err.message || 'Could not save teacher.' };
-      }
-      // Fallback to localStorage mode
-      if (editingId) {
-        const idx = teachers.findIndex(t => String(t.id) === String(editingId));
-        if (idx === -1) return { ok:false, error:'Teacher not found.' };
-        teachers[idx] = { ...teachers[idx], name, notes, schedule };
-        saveTeachers(teachers);
-        return { ok:true, message:'Teacher updated (local).' };
-      }
-      teachers.push({ id: uid(), name, notes, schedule, legacy:'' });
-      saveTeachers(teachers);
-      return { ok:true, message:'Teacher added (local).' };
     }
+
+    // Static/localStorage mode (default for GitHub Pages)
+    if (editingId) {
+      const idx = teachers.findIndex(t => String(t.id) === String(editingId));
+      if (idx === -1) return { ok:false, error:'Teacher not found.' };
+      teachers[idx] = { ...teachers[idx], name, notes, schedule };
+      saveTeachers(teachers);
+      return { ok:true, message:'Teacher updated.' };
+    }
+    teachers.push({ id: uid(), name, notes, schedule, legacy:'' });
+    saveTeachers(teachers);
+    return { ok:true, message:'Teacher added.' };
   }
 
   async function deleteTeacher(id) {
     const t = teachers.find(x => String(x.id) === String(id)); if (!t) return;
     const ok = window.confirm(`Delete "${t.name}" from the schedule?`);
     if (!ok) return;
-    try {
-      await apiFetch('/api/admin/teachers/' + encodeURIComponent(id), { method: 'DELETE' });
-      teachers = teachers.filter(x => String(x.id) !== String(id));
-      useApiTeachers = true;
-      if (String(editingId) === String(id)) resetTeacherForm();
-      renderAll();
-      showMessage('Teacher deleted.', 'success');
-      return;
-    } catch (err) {
-      if (err && err.status && err.status !== 404) {
-        if (useApiTeachers || [400,401,403,500].includes(err.status)) {
-          showMessage('Delete failed: ' + (err.message || 'error'), 'error');
-          return;
+    if (API_BASE || useApiTeachers) {
+      try {
+        await apiFetch('/api/admin/teachers/' + encodeURIComponent(id), { method: 'DELETE' });
+        teachers = teachers.filter(x => String(x.id) !== String(id));
+        useApiTeachers = true;
+        if (String(editingId) === String(id)) resetTeacherForm();
+        renderAll();
+        showMessage('Teacher deleted.', 'success');
+        return;
+      } catch (err) {
+        if (err && err.status && err.status !== 404) {
+          if (useApiTeachers || [400,401,403,500].includes(err.status)) {
+            showMessage('Delete failed: ' + (err.message || 'error'), 'error');
+            return;
+          }
         }
+        // fallback to localStorage
       }
-      // fallback local
-      teachers = teachers.filter(x => String(x.id) !== String(id));
-      saveTeachers(teachers);
-      if (String(editingId) === String(id)) resetTeacherForm();
-      renderAll();
-      showMessage('Teacher deleted (local).', 'success');
     }
+    teachers = teachers.filter(x => String(x.id) !== String(id));
+    saveTeachers(teachers);
+    if (String(editingId) === String(id)) resetTeacherForm();
+    renderAll();
+    showMessage('Teacher deleted.', 'success');
   }
 
   // ---------- events ----------
@@ -816,4 +908,73 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+})();
+
+/**
+ * SCHEDULE_API (static): schedule/selection helpers.
+ * - Source of truth for teachers: localStorage (DARSLY_CONFIG.storageKey / darsly_teachers_v2)
+ * - Student selections are stored per student account in darsly_student_accounts_v1 (by STUDENT_UI).
+ * This module exposes read-only helpers for timetable/selection consistency.
+ */
+(function () {
+  'use strict';
+  var CFG = window.DARSLY_CONFIG || {};
+  var TEACHERS_KEY = CFG.storageKey || 'darsly_teachers_v2';
+  var ACCOUNTS_KEY = 'darsly_student_accounts_v1';
+  var SESSION_KEY = 'darsly_student_session_v1';
+  var DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  function safeJsonParse(raw, fallback) { try { return JSON.parse(raw); } catch (e) { return fallback; } }
+  function loadTeachers() {
+    var arr = safeJsonParse(localStorage.getItem(TEACHERS_KEY) || '[]', []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function loadAccounts() {
+    var v = safeJsonParse(localStorage.getItem(ACCOUNTS_KEY) || '{}', {});
+    return v && typeof v === 'object' ? v : {};
+  }
+  function getSession() { return safeJsonParse(localStorage.getItem(SESSION_KEY) || 'null', null); }
+  function getCurrentStudent() {
+    var sess = getSession();
+    if (!sess || !sess.username) return null;
+    var accounts = loadAccounts();
+    return accounts[String(sess.username).toLowerCase()] || null;
+  }
+  function getSelectedTeacherIdsForCurrentStudent() {
+    var acc = getCurrentStudent();
+    var ids = (acc && Array.isArray(acc.selectedTeacherIds)) ? acc.selectedTeacherIds : [];
+    var out = []; var seen = new Set();
+    ids.forEach(function (id) {
+      var sid = String(id == null ? '' : id).trim();
+      if (!sid || seen.has(sid)) return; seen.add(sid); out.push(sid);
+    });
+    return out;
+  }
+  function getCleanSelectedTeacherIdsForCurrentStudent() {
+    var teachers = loadTeachers();
+    var existing = new Set(teachers.map(function (t) { return String(t && t.id); }));
+    return getSelectedTeacherIdsForCurrentStudent().filter(function (id) { return existing.has(String(id)); });
+  }
+  function getSelectedTeachersForCurrentStudent() {
+    var ids = new Set(getCleanSelectedTeacherIdsForCurrentStudent());
+    return loadTeachers().filter(function (t) { return ids.has(String(t && t.id)); });
+  }
+  function getPublicTimetable() {
+    return { days: DAYS.slice(), teachers: loadTeachers() };
+  }
+  function getStudentTimetable() {
+    // Clean timetable: ONLY selected teachers.
+    return { days: DAYS.slice(), teacherIds: getCleanSelectedTeacherIdsForCurrentStudent(), teachers: getSelectedTeachersForCurrentStudent() };
+  }
+
+  window.DARSLY_SCHEDULE = {
+    DAYS: DAYS.slice(),
+    loadTeachers: loadTeachers,
+    getCurrentStudent: getCurrentStudent,
+    getSelectedTeacherIdsForCurrentStudent: getSelectedTeacherIdsForCurrentStudent,
+    getCleanSelectedTeacherIdsForCurrentStudent: getCleanSelectedTeacherIdsForCurrentStudent,
+    getSelectedTeachersForCurrentStudent: getSelectedTeachersForCurrentStudent,
+    getPublicTimetable: getPublicTimetable,
+    getStudentTimetable: getStudentTimetable
+  };
 })();

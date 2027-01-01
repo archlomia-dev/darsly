@@ -9,74 +9,54 @@
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <style>
-    .presence-wrap { max-width: 760px; margin: 0 auto; padding: 1rem; }
-    .presence-card { background: #fff; border: 1px solid var(--border, #d9d9d4); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
-    .presence-row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
-    .presence-row .field { flex: 1 1 220px; }
-    .presence-status { padding: .75rem 1rem; border-radius: 6px; margin-top: .75rem; font-size: .95rem; }
-    .presence-status.ok { background: #eef6f3; color: #235a4f; border: 1px solid #d6e7e2; }
-    .presence-status.err { background: #fbf2f2; color: #8f2f2f; border: 1px solid #ecdcdc; }
-    .presence-status.info { background: #f0f6f9; color: #355d74; border: 1px solid #d7e6ee; }
-    .qr-preview { max-width: 220px; width: 100%; border-radius: 8px; border: 1px solid var(--border-light, #e6e6e2); background: #fafaf8; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .muted { color: var(--text-muted, #5f6c76); }
-    .small { font-size: .85rem; }
-    .stack { display: flex; flex-direction: column; gap: .75rem; }
-    .list { display: flex; flex-direction: column; gap: .5rem; }
-    .list-item { padding: .75rem; border: 1px solid var(--border-light, #e6e6e2); border-radius: 6px; background: #fff; }
-    .top-links { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
-    @media (max-width: 700px) { .presence-row { flex-direction: column; align-items: stretch; } }
+    .wrap{max-width:760px;margin:0 auto;padding:1rem}
+    .card{background:#fff;border:1px solid var(--border,#d9d9d4);border-radius:10px;padding:1rem;margin-bottom:1rem}
+    .row{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}.row .field{flex:1 1 220px}
+    .status{padding:.75rem 1rem;border-radius:6px;margin-top:.75rem;font-size:.95rem;display:none}
+    .status.ok{display:block;background:#eef6f3;color:#235a4f;border:1px solid #d6e7e2}
+    .status.err{display:block;background:#fbf2f2;color:#8f2f2f;border:1px solid #ecdcdc}
+    .status.info{display:block;background:#f0f6f9;color:#355d74;border:1px solid #d7e6ee}
+    .muted{color:var(--text-muted,#5f6c76)} .small{font-size:.85rem}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+    .list{display:flex;flex-direction:column;gap:.5rem}
+    .item{padding:.75rem;border:1px solid var(--border-light,#e6e6e2);border-radius:8px;background:#fff}
+    .qr-big{font-size:1.1rem;font-weight:700;word-break:break-word}
+    .pill{display:inline-block;padding:.15rem .5rem;border-radius:999px;background:#eef6f3;color:#245a4f;font-size:.78rem;font-weight:600}
+    .top-links{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+    @media (max-width:700px){.row{flex-direction:column;align-items:stretch}}
   </style>
 </head>
 <body>
   <div class="app">
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">D</div>
-        <div>
-          <div class="brand-name">DARSLY</div>
-          <div class="brand-tag">Presence registration</div>
-        </div>
-      </div>
+      <div class="brand"><div class="brand-mark" aria-hidden="true">D</div><div><div class="brand-name">DARSLY</div><div class="brand-tag">Presence registration</div></div></div>
       <div class="topbar-right top-links">
-        <a class="btn btn-ghost" href="./index.html">Schedule</a>
-        <span id="adminBadge" class="muted small">Not signed in</span>
+        <a class="btn btn-ghost" href="./index.html">Home</a>
+        <a class="btn btn-ghost" href="./profile-qr.html">My QR</a>
       </div>
     </header>
 
-    <main class="page presence-wrap">
+    <main class="page wrap">
       <div class="page-header">
         <p class="eyebrow">Admin / Presence</p>
         <h1>Register presence</h1>
-        <p class="muted">Enter or scan a student's QR number to mark presence in real life.</p>
+        <p class="muted">Enter a student's QR number to mark presence. Works on GitHub Pages (saved in this browser).</p>
       </div>
 
-      <section class="presence-card">
-        <h2 style="margin-bottom:.75rem;font-size:1.05rem;">Admin sign in</h2>
-        <div class="presence-row">
-          <label class="field">
-            <span>Email</span>
-            <input id="emailInput" class="input" type="email" autocomplete="username" placeholder="admin email">
-          </label>
-          <label class="field">
-            <span>Password</span>
-            <input id="passwordInput" class="input" type="password" autocomplete="current-password" placeholder="password">
-          </label>
-          <button id="loginBtn" class="btn btn-primary" type="button">Sign in</button>
+      <section class="card" id="adminGate">
+        <h2 style="margin-bottom:.75rem;font-size:1.05rem;">Admin access</h2>
+        <div class="row">
+          <label class="field" style="flex:1 1 260px;"><span>Admin password</span><input id="adminPass" class="input" type="password" placeholder="Enter admin password"></label>
+          <button id="adminLoginBtn" class="btn btn-primary" type="button">Unlock</button>
         </div>
-        <div id="loginStatus" class="presence-status info" style="display:none;"></div>
-        <p class="muted small" style="margin-top:.75rem;">Uses the backend API. Admin account is required to mark presence.</p>
+        <div id="adminStatus" class="status"></div>
       </section>
 
-      <section class="presence-card">
+      <section class="card" id="presenceCard" style="display:none;">
         <h2 style="margin-bottom:.75rem;font-size:1.05rem;">Mark presence by QR number</h2>
-        <div class="presence-row">
-          <label class="field" style="flex: 2 1 260px;">
-            <span>Student QR number</span>
-            <input id="qrInput" class="input mono" type="text" placeholder="Enter QR number manually" autocomplete="off">
-          </label>
-          <label class="field" style="flex: 0 1 160px;">
-            <span>Status</span>
+        <div class="row">
+          <label class="field" style="flex:2 1 260px;"><span>Student QR number</span><input id="qrInput" class="input mono" type="text" placeholder="Enter QR number manually" autocomplete="off"></label>
+          <label class="field" style="flex:0 1 160px;"><span>Status</span>
             <select id="statusInput" class="input">
               <option value="present">Present</option>
               <option value="late">Late</option>
@@ -85,215 +65,207 @@
             </select>
           </label>
         </div>
-        <label class="field" style="margin-top:.75rem;">
-          <span>Note (optional)</span>
-          <input id="noteInput" class="input" type="text" placeholder="Optional note">
-        </label>
+        <label class="field" style="margin-top:.75rem;"><span>Note (optional)</span><input id="noteInput" class="input" type="text" placeholder="Optional note"></label>
         <div class="form-actions" style="margin-top:.9rem;">
-          <button id="lookupBtn" class="btn btn-secondary" type="button">Look up student</button>
           <button id="markBtn" class="btn btn-primary" type="button">Mark presence</button>
           <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
         </div>
-        <div id="markStatus" class="presence-status info" style="display:none;"></div>
+        <div id="markStatus" class="status"></div>
+        <div id="studentFound" style="margin-top:.75rem;"></div>
       </section>
 
-      <section class="presence-card">
+      <section class="card" id="recentCard" style="display:none;">
         <div class="panel-header" style="margin-bottom:.75rem;">
-          <div>
-            <h2 style="font-size:1.05rem;">Student</h2>
-            <p class="muted small">Resolved from QR number.</p>
+          <div><h2 style="font-size:1.05rem;">Recent presence (this device)</h2><p class="muted small">Saved locally in browser storage.</p></div>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+            <button id="refreshBtn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+            <button id="clearLogsBtn" class="btn btn-ghost btn-sm" type="button">Clear log</button>
           </div>
         </div>
-        <div id="studentCard" class="muted">No student loaded.</div>
-      </section>
-
-      <section class="presence-card">
-        <div class="panel-header" style="margin-bottom:.75rem;">
-          <div>
-            <h2 style="font-size:1.05rem;">Recent presence</h2>
-            <p class="muted small">Latest records (admin).</p>
-          </div>
-          <button id="refreshBtn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
-        </div>
-        <div id="recentList" class="list muted">Sign in to load recent presence.</div>
+        <div id="recentList" class="list"></div>
       </section>
     </main>
 
-    <footer class="app-footer">
-      <span>DARSLY</span>
-      <span class="muted"> &middot; Presence page &middot; Uses API when available</span>
-    </footer>
+    <footer class="app-footer"><span>DARSLY</span><span class="muted"> &middot; Static presence &middot; GitHub Pages friendly</span></footer>
   </div>
 
   <script src="./config.js"></script>
   <script>
-    (function () {
+    (function(){
       'use strict';
       var CFG = window.DARSLY_CONFIG || {};
-      var TOKEN_KEY = 'darsly_auth_token';
-      var USER_KEY = 'darsly_auth_user';
-      var API_BASE = (CFG.apiBase || localStorage.getItem('darsly_api_base') || '').replace(/\/$/, '');
+      var ADMIN_PASSWORD = String(CFG.adminPassword || 'admin123');
+      var PRESENCE_KEY = 'darsly_presence_logs_v1';
+      var ADMIN_SESSION_KEY = 'darsly_admin_session_v1';
 
-      function $(id) { return document.getElementById(id); }
-      function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
-      function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
-      function getUser() { try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch (e) { return null; } }
-      function setUser(u) { try { if (u) localStorage.setItem(USER_KEY, JSON.stringify(u)); else localStorage.removeItem(USER_KEY); } catch (e) {} }
-      function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+      function $(id){ return document.getElementById(id); }
+      function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+      function showStatus(id,msg,kind){ var el=$(id); if(!el) return; el.textContent=msg||''; el.className='status '+(msg?(kind||'info'):''); el.style.display=msg?'block':'none'; }
+      function loadJSON(key, fallback){ try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch(e){ return fallback; } }
+      function saveJSON(key, value){ localStorage.setItem(key, JSON.stringify(value)); }
+      function uid(){ return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
+      function nowIso(){ return new Date().toISOString(); }
+      function today(){ return new Date().toISOString().slice(0,10); }
+      function isAdmin(){ try { return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1'; } catch(e){ return window.__darsly_admin === true; } }
+      function setAdmin(v){ window.__darsly_admin = !!v; try { if(v) sessionStorage.setItem(ADMIN_SESSION_KEY,'1'); else sessionStorage.removeItem(ADMIN_SESSION_KEY); } catch(e){} }
 
-      function showStatus(id, msg, kind) {
-        var el = $(id); if (!el) return;
-        el.textContent = msg;
-        el.className = 'presence-status ' + (kind || 'info');
-        el.style.display = msg ? 'block' : 'none';
+      function normalizeStudent(obj){
+        if(!obj || typeof obj !== 'object') return null;
+        var username = String(obj.username || obj.email || obj.name || '').trim();
+        var qr = String(obj.qr_number || obj.qrNumber || obj.student_qr_number || obj.qr || '').trim();
+        var name = String(obj.name || obj.full_name || username || '').trim();
+        if(!username && !qr && !name) return null;
+        return {
+          username: username,
+          name: name || username || 'Student',
+          bio: String(obj.bio || ''),
+          qr_number: qr,
+          qr_image: obj.qr_image || obj.qrImage || obj.qr_image_data || obj.qrCodeImage || '',
+          profile_picture: obj.profile_picture || obj.profilePicture || obj.profile_picture_data || obj.avatar || ''
+        };
       }
 
-      function api(path, opts) {
-        opts = opts || {};
-        var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
-        var token = getToken();
-        if (token) headers['Authorization'] = 'Bearer ' + token;
-        return fetch(API_BASE + path, Object.assign({}, opts, { headers: headers })).then(async function (res) {
-          var data = null;
-          try { data = await res.json(); } catch (e) { data = null; }
-          if (!res.ok) {
-            var err = (data && data.error) ? data.error : ('Request failed (' + res.status + ')');
-            var e = new Error(err); e.status = res.status; e.data = data; throw e;
-          }
-          return data;
-        });
-      }
-
-      function updateBadge() {
-        var user = getUser();
-        var badge = $('adminBadge');
-        if (!badge) return;
-        if (user && user.role === 'admin') {
-          badge.textContent = 'Signed in: ' + (user.name || user.email || 'admin');
-        } else if (user) {
-          badge.textContent = 'Signed in (not admin): ' + (user.name || user.email || 'user');
-        } else {
-          badge.textContent = 'Not signed in';
+      function getAllStudents(){
+        var out = [];
+        var seen = new Set();
+        function add(list){
+          (list||[]).forEach(function(item){
+            var s = normalizeStudent(item);
+            if(!s) return;
+            var key = (s.username || '') + '|' + (s.qr_number || '') + '|' + s.name;
+            if(seen.has(key)) return;
+            seen.add(key);
+            out.push(s);
+          });
         }
+        function addAny(v){
+          if(!v) return;
+          if(Array.isArray(v)) { add(v); return; }
+          if(typeof v === 'object') {
+            // direct student/profile object
+            if(v.qr_number || v.qrNumber || v.qr || v.username || v.name || v.bio || v.qr_image) add([v]);
+            // map of students (e.g. darsly_students_v1)
+            try { add(Object.values(v)); } catch(e){}
+          }
+        }
+        // Common keys (support multiple agent implementations)
+        var keys = ['darsly_students_v1','darsly_accounts_v1','darsly_users','darsly_accounts','darsly_students','darsly_users_v1','students'];
+        keys.forEach(function(k){ addAny(loadJSON(k, null)); });
+        // Single current user/session shapes
+        ['darsly_current_user','darsly_student_user','currentUser','darsly_user'].forEach(function(k){ addAny(loadJSON(k, null)); });
+        // Generic scan
+        try {
+          for(var i=0;i<localStorage.length;i++){
+            var k = localStorage.key(i) || '';
+            if(/darsly.*(student|user|account|profile)/i.test(k)) addAny(loadJSON(k, null));
+          }
+        } catch(e){}
+        return out;
       }
 
-      function renderStudent(student) {
-        var el = $('studentCard'); if (!el) return;
-        if (!student) { el.innerHTML = '<span class="muted">No student loaded.</span>'; return; }
-        var img = student.qr_image_path ? '<img class="qr-preview" src="' + esc(student.qr_image_path) + '" alt="Student QR image">' : '';
-        var profileImg = student.profile_image_path ? '<img class="qr-preview" src="' + esc(student.profile_image_path) + '" alt="Profile picture">' : '';
-        el.innerHTML = ''
-          + '<div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start;">'
-          +   '<div style="flex:1 1 220px;">'
-          +     '<div><strong>' + esc(student.name || 'Unnamed student') + '</strong></div>'
-          +     '<div class="muted small">' + esc(student.email || '') + '</div>'
-          +     '<div style="margin-top:.5rem;"><span class="muted small">QR number:</span> <span class="mono">' + esc(student.qr_number || '') + '</span></div>'
-          +     (student.bio ? '<div style="margin-top:.5rem;" class="small">' + esc(student.bio) + '</div>' : '')
-          +   '</div>'
-          +   (profileImg ? '<div><div class="muted small" style="margin-bottom:.25rem;">Profile</div>' + profileImg + '</div>' : '')
-          +   (img ? '<div><div class="muted small" style="margin-bottom:.25rem;">QR image</div>' + img + '</div>' : '')
+      function findStudentByQr(qr){
+        var q = String(qr||'').trim();
+        if(!q) return null;
+        var students = getAllStudents();
+        // exact match first
+        for(var i=0;i<students.length;i++){ if(String(students[i].qr_number||'').trim() === q) return students[i]; }
+        // case-insensitive fallback
+        var ql = q.toLowerCase();
+        for(var j=0;j<students.length;j++){ if(String(students[j].qr_number||'').trim().toLowerCase() === ql) return students[j]; }
+        return null;
+      }
+
+      function renderStudentFound(student, qr){
+        var el = $('studentFound');
+        if(!student){ el.innerHTML = '<div class="muted small">No local student profile matched this QR number. You can still record presence.</div>'; return; }
+        var img = student.qr_image ? '<img src="'+esc(student.qr_image)+'" alt="QR image" style="max-width:160px;width:100%;border-radius:8px;border:1px solid #e6e6e2;background:#fafaf8;">' : '';
+        var avatar = student.profile_picture ? '<img src="'+esc(student.profile_picture)+'" alt="Profile" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid #e6e6e2;">' : '';
+        el.innerHTML = '<div class="item" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-start;">'
+          + (avatar?'<div>'+avatar+'</div>':'')
+          + '<div style="flex:1 1 220px;"><div><strong>'+esc(student.name||student.username||'Student')+'</strong></div>'
+          + '<div class="muted small">'+esc(student.username||'')+'</div>'
+          + '<div style="margin-top:.35rem;"><span class="muted small">QR number:</span> <span class="mono">'+esc(student.qr_number||qr)+'</span></div>'
+          + (student.bio?'<div class="small" style="margin-top:.35rem;">'+esc(student.bio)+'</div>':'')
+          + '</div>'
+          + (img?'<div><div class="muted small" style="margin-bottom:.25rem;">QR image</div>'+img+'</div>':'')
           + '</div>';
       }
 
-      async function loadRecent() {
-        var el = $('recentList'); if (!el) return;
-        try {
-          var data = await api('/api/presence/recent?limit=30', { method: 'GET', headers: { 'Content-Type': 'application/json' } });
-          var items = (data && data.presence) || [];
-          if (!items.length) { el.innerHTML = '<div class="muted">No presence records yet.</div>'; return; }
-          el.innerHTML = items.map(function (p) {
-            return '<div class="list-item">'
-              + '<div><strong>' + esc(p.student_name || 'Student #' + (p.student_id || '?')) + '</strong>'
-              + ' <span class="muted small">' + esc(p.student_email || '') + '</span></div>'
-              + '<div class="small" style="margin-top:.25rem;">QR: <span class="mono">' + esc(p.qr_number || '') + '</span>'
-              + ' · <span>' + esc(p.status || '') + '</span>'
-              + ' · <span class="muted">' + esc((p.recorded_at || p.day_date || '')).replace('T',' ').slice(0,19) + '</span></div>'
-              + (p.note ? '<div class="small muted" style="margin-top:.25rem;">' + esc(p.note) + '</div>' : '')
-              + '</div>';
-          }).join('');
-        } catch (e) {
-          el.innerHTML = '<div class="muted">Could not load recent presence. ' + esc(e.message || e) + '</div>';
-        }
+      function loadLogs(){ var v = loadJSON(PRESENCE_KEY, []); return Array.isArray(v) ? v : []; }
+      function saveLogs(logs){ saveJSON(PRESENCE_KEY, logs); }
+
+      function renderLogs(){
+        var list = $('recentList');
+        var logs = loadLogs().slice().sort(function(a,b){ return String(b.recorded_at||'').localeCompare(String(a.recorded_at||'')); });
+        if(!logs.length){ list.innerHTML = '<div class="muted">No presence records yet.</div>'; return; }
+        list.innerHTML = logs.slice(0,100).map(function(p){
+          return '<div class="item">'
+            + '<div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;align-items:center;">'
+            +   '<div><strong>'+esc(p.student_name || p.username || 'Unknown student')+'</strong> <span class="muted small">'+esc(p.username && p.username!==p.student_name ? p.username : '')+'</span></div>'
+            +   '<span class="pill">'+esc(p.status||'present')+'</span>'
+            + '</div>'
+            + '<div class="small" style="margin-top:.35rem;">QR: <span class="mono">'+esc(p.qr_number||'')+'</span> · <span class="muted">'+esc((p.recorded_at||'').replace('T',' ').slice(0,19))+'</span></div>'
+            + (p.note?'<div class="small muted" style="margin-top:.25rem;">Note: '+esc(p.note)+'</div>':'')
+            + '</div>';
+        }).join('');
       }
 
-      async function lookup() {
-        var qr = ($('qrInput').value || '').trim();
-        if (!qr) { showStatus('markStatus', 'Enter a QR number first.', 'err'); return; }
-        showStatus('markStatus', 'Looking up student...', 'info');
-        try {
-          var data = await api('/api/presence/by-qr/' + encodeURIComponent(qr), { method: 'GET' });
-          renderStudent(data.student);
-          showStatus('markStatus', 'Student found. Ready to mark presence.', 'ok');
-        } catch (e) {
-          renderStudent(null);
-          showStatus('markStatus', e.message || 'Lookup failed.', 'err');
-        }
+      function markPresence(){
+        var qr = ($('qrInput').value||'').trim();
+        var status = ($('statusInput').value||'present').trim();
+        var note = ($('noteInput').value||'').trim();
+        if(!qr){ showStatus('markStatus','Enter a QR number first.','err'); return; }
+        var student = findStudentByQr(qr);
+        renderStudentFound(student, qr);
+        var logs = loadLogs();
+        var dup = logs.find(function(p){ return String(p.qr_number||'').trim().toLowerCase()===qr.toLowerCase() && String(p.status||'')===status && String(p.day_date||'')===today(); });
+        if(dup){ showStatus('markStatus','Already marked as '+status+' for this QR number today (this device).','info'); return; }
+        logs.push({
+          id: uid(),
+          student_name: student ? (student.name || student.username || 'Student') : 'Unknown student',
+          username: student ? (student.username || '') : '',
+          qr_number: qr,
+          status: status,
+          note: note,
+          recorded_at: nowIso(),
+          day_date: today(),
+          source: 'manual'
+        });
+        saveLogs(logs);
+        showStatus('markStatus','Presence marked for '+(student ? (student.name || student.username) : 'QR '+qr)+' ('+status+').','ok');
+        renderLogs();
       }
 
-      async function mark() {
-        var qr = ($('qrInput').value || '').trim();
-        var note = ($('noteInput').value || '').trim();
-        var status = ($('statusInput').value || 'present').trim();
-        if (!qr) { showStatus('markStatus', 'Enter a QR number first.', 'err'); return; }
-        showStatus('markStatus', 'Marking presence...', 'info');
-        try {
-          var data = await api('/api/presence/mark', {
-            method: 'POST',
-            body: JSON.stringify({ qr_number: qr, note: note, status: status })
-          });
-          renderStudent(data.student);
-          if (data.already_marked) {
-            showStatus('markStatus', 'Already marked as ' + status + ' for today.', 'info');
-          } else {
-            showStatus('markStatus', 'Presence marked: ' + (data.student && data.student.name ? data.student.name : qr) + ' (' + status + ').', 'ok');
-          }
-          loadRecent();
-        } catch (e) {
-          showStatus('markStatus', e.message || 'Failed to mark presence.', 'err');
-        }
+      function unlock(){
+        var pass = ($('adminPass').value||'');
+        if(pass !== ADMIN_PASSWORD){ showStatus('adminStatus','Incorrect password.','err'); return; }
+        setAdmin(true);
+        showStatus('adminStatus','Admin unlocked.','ok');
+        $('presenceCard').style.display='block';
+        $('recentCard').style.display='block';
+        renderLogs();
       }
 
-      async function login() {
-        var email = ($('emailInput').value || '').trim();
-        var password = ($('passwordInput').value || '');
-        if (!email || !password) { showStatus('loginStatus', 'Email and password are required.', 'err'); return; }
-        showStatus('loginStatus', 'Signing in...', 'info');
-        try {
-          var data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: email, password: password }) });
-          setToken(data.token);
-          setUser(data.user);
-          updateBadge();
-          showStatus('loginStatus', 'Signed in as ' + (data.user && (data.user.name || data.user.email) || 'user') + '.', 'ok');
-          loadRecent();
-        } catch (e) {
-          showStatus('loginStatus', e.message || 'Login failed.', 'err');
-        }
+      function clearLogs(){
+        if(!confirm('Clear all presence records saved on this device?')) return;
+        saveLogs([]);
+        renderLogs();
+        showStatus('markStatus','Presence log cleared on this device.','ok');
       }
 
-      $('loginBtn').addEventListener('click', login);
-      $('lookupBtn').addEventListener('click', lookup);
-      $('markBtn').addEventListener('click', mark);
-      $('refreshBtn').addEventListener('click', loadRecent);
-      $('clearBtn').addEventListener('click', function () {
-        $('qrInput').value = '';
-        $('noteInput').value = '';
-        $('statusInput').value = 'present';
-        renderStudent(null);
-        showStatus('markStatus', '', 'info');
-      });
-      $('qrInput').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); mark(); }
-      });
+      $('adminLoginBtn').addEventListener('click', unlock);
+      $('adminPass').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); unlock(); } });
+      $('markBtn').addEventListener('click', markPresence);
+      $('qrInput').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); markPresence(); } });
+      $('qrInput').addEventListener('input', function(){ var qr = ($('qrInput').value||'').trim(); if(qr) renderStudentFound(findStudentByQr(qr), qr); else $('studentFound').innerHTML=''; });
+      $('clearBtn').addEventListener('click', function(){ $('qrInput').value=''; $('noteInput').value=''; $('statusInput').value='present'; $('studentFound').innerHTML=''; showStatus('markStatus','','info'); });
+      $('refreshBtn').addEventListener('click', renderLogs);
+      $('clearLogsBtn').addEventListener('click', clearLogs);
 
-      // Prefill from ?qr=
+      if(isAdmin()){ $('presenceCard').style.display='block'; $('recentCard').style.display='block'; renderLogs(); }
       var params = new URLSearchParams(location.search);
       var q = params.get('qr');
-      if (q) { $('qrInput').value = q; }
-
-      updateBadge();
-      var user = getUser();
-      if (user && user.role === 'admin') { loadRecent(); }
-      else if (q && getToken()) { lookup(); }
+      if(q){ $('qrInput').value = q; if(isAdmin()) renderStudentFound(findStudentByQr(q), q); }
     })();
   </script>
 </body>

@@ -1,9 +1,11 @@
-const CACHE_NAME = 'darsly-v6';
+const CACHE_NAME = 'darsly-v8';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
+  './student.css',
   './app.js',
+  './student.js',
   './config.js',
   './manifest.json',
   './assets/icon.svg',

@@ -3,26 +3,29 @@
 ## Project (read first)
 - Read: `/home/arch/darsly/docs/PROJECT_REPORT.md`
 - Project path: `/home/arch/darsly`
-- GitHub: https://github.com/archlomia-dev/darsly
-- Current live static site: https://archlomia-dev.github.io/darsly/
+- GitHub repo: https://github.com/archlomia-dev/darsly
+- Live GitHub Pages: https://archlomia-dev.github.io/darsly/
 
-## Current state (important)
-The project was reset to a static GitHub Pages site (localStorage, no Flask). It currently has teacher schedule + admin password only. The repo still contains legacy backend files from the earlier Flask MVP.
-New requested features require real accounts/profiles/uploads/selection, so the team must implement a coherent solution (likely restore/extend Flask+SQLite backend) while keeping the UI mobile-friendly.
+## Current direction (IMPORTANT)
+- The site must be **GitHub Pages friendly (static)**. NO Flask backend for login/accounts.
+- Accounts must be simple: **username + password saved in localStorage** (client-side). No server required.
+- If any Python exists, it is only optional dev tooling, not required for the website to run.
+- Watch for errors/mistakes (console errors, broken flows, stale cache, bad storage).
 
-## New requirements to deliver
-1. Make the website friendly with phone screen (responsive/mobile-first).
-2. Add student login screen.
+## Requirements to deliver
+1. Friendly with phone screen (responsive/mobile-first).
+2. Student login screen (simple username + password).
 3. Every student chooses his teachers so his timetable is clean (only selected teachers).
 4. Students cannot add teachers. Students can see timetables.
 5. Student profile has: profile picture, bio, and "student qr number".
 6. Student adds his QR number manually by uploading its picture; he gets access to it so he can register presence with it in real life.
+7. UI: simple icons, clean buttons, simple animations, and a little glass effect.
 
 ## Working rules (VERY IMPORTANT)
 - **Only the user gives instructions to LEADER.** Other agents do not wait for user; they take direction from LEADER and tasks/messages on Team Hub.
 - **Do not stop your session without a command.** Keep working, keep checking Team Hub, keep reporting.
 - One shared project only: `/home/arch/darsly`. No separate apps.
-- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, backend core).
+- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, `frontend/sw.js`).
 - Test before claiming done. Report blockers immediately in Team Hub chat.
 
 ## Your identity
@@ -33,15 +36,16 @@ New requested features require real accounts/profiles/uploads/selection, so the 
 - Project: `/home/arch/darsly`
 
 ## Your mission
-Build admin UI for teachers/schedules and student presence view.
+Build admin UI for teachers/schedules.
 
 ## Exact responsibilities
-- Admin login + teacher/schedule management UI.
-- View student profiles/QR numbers/presence registration status (as implemented).
-- Keep admin-only controls hidden from students.
+- Admin login/manage teachers and schedules.
+- View student QR/presence info if present.
+- Mobile friendly, simple icons/buttons, small glass effect.
+- No student can access admin controls.
 
 ## Files you own / focus on
-frontend/app.js admin sections, frontend/index.html admin views
+frontend/index.html admin sections, frontend/app.js admin UI
 
 ## Team Hub (MANDATORY - connect first)
 Hub URL: http://127.0.0.1:3000

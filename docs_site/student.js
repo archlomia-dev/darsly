@@ -1,18 +1,17 @@
 /**
- * DARSLY Student UI
- * - Student login/register
- * - Profile (name, bio, QR number, profile picture upload, QR image upload/display)
+ * DARSLY Student UI (STATIC / GitHub Pages)
+ * - Simple username + password accounts in localStorage (no server)
+ * - Profile: name, bio, QR number, profile picture upload, QR image upload/display
  * - Teacher selection (student chooses teachers; cannot add teachers)
  * - Personal timetable (only selected teachers)
- *
- * Works with Flask API when available. Shows friendly errors when backend is missing.
  */
 (function () {
   'use strict';
 
   var CFG = window.DARSLY_CONFIG || {};
-  var TOKEN_KEY = 'darsly_student_token';
-  var USER_KEY = 'darsly_student_user';
+  var STUDENTS_KEY = 'darsly_students_v1';
+  var SESSION_KEY = CFG.sessionKey || 'darsly_student_session_v1';
+  var TEACHERS_KEY = CFG.storageKey || 'darsly_teachers_v2';
   var DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   var DAY_LABELS = {Sun:'Sunday',Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday'};
 
@@ -22,90 +21,128 @@
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
+  function uid() { return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
+  function normUser(u) { return String(u || '').trim().toLowerCase(); }
 
-  function apiBase() {
-    var fromCfg = (CFG.apiBase || '').toString().trim();
-    var fromLs = '';
-    try { fromLs = (localStorage.getItem('darsly_api_base') || '').trim(); } catch (e) {}
-    var base = fromLs || fromCfg || '';
-    return base.replace(/\/+$/, '');
+  function loadJson(key, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v == null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function saveJson(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+
+  function loadStudentsMap() {
+    var map = loadJson(STUDENTS_KEY, {});
+    return (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+  }
+  function saveStudentsMap(map) { saveJson(STUDENTS_KEY, map || {}); }
+
+  function getSession() {
+    var s = loadJson(SESSION_KEY, null);
+    if (!s) return null;
+    if (typeof s === 'string') return { usernameLower: normUser(s) };
+    if (s.usernameLower) return { usernameLower: normUser(s.usernameLower) };
+    if (s.username) return { usernameLower: normUser(s.username) };
+    return null;
+  }
+  function setSession(usernameLower) {
+    if (!usernameLower) { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} return; }
+    saveJson(SESSION_KEY, { usernameLower: normUser(usernameLower) });
+  }
+  function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+
+  function getCurrentStudent() {
+    var sess = getSession();
+    if (!sess || !sess.usernameLower) return null;
+    var map = loadStudentsMap();
+    return map[sess.usernameLower] || null;
+  }
+  function isLoggedIn() { return !!getCurrentStudent(); }
+
+  function saveCurrentStudent(patch) {
+    var sess = getSession();
+    if (!sess || !sess.usernameLower) return null;
+    var map = loadStudentsMap();
+    if (!map[sess.usernameLower]) return null;
+    map[sess.usernameLower] = Object.assign({}, map[sess.usernameLower], patch || {});
+    saveStudentsMap(map);
+    return map[sess.usernameLower];
   }
 
-  function apiUrl(path) {
-    var p = path.charAt(0) === '/' ? path : '/' + path;
-    var b = apiBase();
-    return b ? (b + p) : p;
-  }
-
-  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return window.__darsly_student_token || ''; } }
-  function setToken(t) {
-    window.__darsly_student_token = t || '';
-    try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {}
-  }
-  function getCachedUser() {
-    try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch (e) { return null; }
-  }
-  function setCachedUser(u) {
-    try { if (u) localStorage.setItem(USER_KEY, JSON.stringify(u)); else localStorage.removeItem(USER_KEY); } catch (e) {}
-  }
-
-  async function api(path, opts) {
-    opts = opts || {};
-    var headers = Object.assign({}, opts.headers || {});
-    var token = getToken();
-    if (token) headers['Authorization'] = 'Bearer ' + token;
-    var body = opts.body;
-    var isForm = (typeof FormData !== 'undefined' && body instanceof FormData);
-    if (body && !isForm && typeof body !== 'string') {
-      headers['Content-Type'] = 'application/json';
-      body = JSON.stringify(body);
+  // ---------- teachers (from admin localStorage) ----------
+  function normalizeSchedule(raw) {
+    var base = {};
+    DAYS.forEach(function (d) { base[d] = { start:'', end:'', off:true }; });
+    if (!raw || typeof raw !== 'object') return base;
+    if (Array.isArray(raw)) {
+      raw.forEach(function (item) {
+        if (!item) return;
+        var k = String(item.day || '').slice(0,3);
+        var day = DAYS.find(function (d) { return d.toLowerCase() === k.toLowerCase(); });
+        if (!day) return;
+        base[day] = { start: String(item.start||item.start_time||'').slice(0,5), end: String(item.end||item.end_time||'').slice(0,5), off: !!item.off || !!item.day_off };
+      });
+      return base;
     }
-    if (isForm) {
-      // Let browser set multipart boundary
-      delete headers['Content-Type'];
-    }
-    var res;
+    DAYS.forEach(function (d) {
+      var v = raw[d] || raw[DAY_LABELS[d]] || raw[d.toLowerCase()] || null;
+      if (v && typeof v === 'object') {
+        var start = String(v.start || v.start_time || v.from || '').slice(0,5);
+        var end = String(v.end || v.end_time || v.to || '').slice(0,5);
+        var off = !!(v.off || v.day_off || v.closed);
+        if (start && end) off = false;
+        base[d] = { start: start, end: end, off: off || (!start && !end) };
+      } else if (typeof v === 'string') {
+        var sv = v.trim();
+        if (/^off|day off|closed|-|—$/i.test(sv) || !sv) base[d] = {start:'',end:'',off:true};
+        else {
+          var m = sv.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+          if (m) base[d] = { start: m[1], end: m[2], off: false };
+        }
+      }
+    });
+    return base;
+  }
+  function normalizeTeacher(t) {
+    if (!t || typeof t !== 'object') return null;
+    var name = String(t.name || '').trim();
+    if (!name) return null;
+    return {
+      id: String(t.id || uid()),
+      name: name,
+      notes: String(t.notes || t.note || t.bio || t.subject || '').trim(),
+      schedule: normalizeSchedule(t.schedule || t.working_hours || t.days || null)
+    };
+  }
+  function loadTeachers() {
     try {
-      res = await fetch(apiUrl(path), Object.assign({}, opts, { headers: headers, body: body }));
-    } catch (e) {
-      var err = new Error('Cannot connect to server. Make sure the backend is running.');
-      err.network = true;
-      throw err;
-    }
-    var text = await res.text();
-    var data = null;
-    try { data = text ? JSON.parse(text) : null; } catch (e) { data = { raw: text }; }
-    if (!res.ok) {
-      var msg = (data && (data.error || data.message)) || ('Request failed (' + res.status + ')');
-      var error = new Error(msg);
-      error.status = res.status;
-      error.data = data;
-      throw error;
-    }
-    return data;
+      var raw = localStorage.getItem(TEACHERS_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return [];
+      return arr.map(normalizeTeacher).filter(Boolean);
+    } catch (e) { return []; }
   }
 
-  // ---------- state ----------
-  var state = {
-    user: getCachedUser(),
-    profile: null,
-    teachers: [],
-    selectedTeacherIds: [],
-    activeTab: 'timetable',
-    loading: false
-  };
+  // ---------- selection ----------
+  function getSelectedIds() {
+    var acc = getCurrentStudent();
+    var ids = acc && Array.isArray(acc.selectedTeacherIds) ? acc.selectedTeacherIds : [];
+    return ids.map(String);
+  }
+  function getExistingTeacherIdSet() {
+    var set = new Set();
+    loadTeachers().forEach(function (t) { set.add(String(t.id)); });
+    return set;
+  }
+  function getSelectedTeachers() {
+    var ids = new Set(getSelectedIds());
+    return loadTeachers().filter(function (t) { return ids.has(String(t.id)); });
+  }
 
-  // ---------- view helpers ----------
   function showView(id) {
     document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('active'); });
-    var el = $(id);
-    if (el) el.classList.add('active');
-    // hide admin logout when in student views
-    var logoutBtn = $('logoutAdminBtn');
-    if (logoutBtn) logoutBtn.classList.add('hidden');
+    var el = $(id); if (el) el.classList.add('active');
+    var logoutBtn = $('logoutAdminBtn'); if (logoutBtn) logoutBtn.classList.add('hidden');
     clearGlobalMessage();
   }
-
   function clearGlobalMessage() {
     var el = $('globalMessage'); if (!el) return;
     el.textContent = ''; el.className = 'global-message hidden';
@@ -116,9 +153,8 @@
     el.className = 'global-message ' + (type === 'error' ? 'global-message-error' : 'global-message-success');
     el.classList.remove('hidden');
     clearTimeout(showGlobalMessage._t);
-    showGlobalMessage._t = setTimeout(function(){ el.classList.add('hidden'); }, 3500);
+    showGlobalMessage._t = setTimeout(function(){ el.classList.add('hidden'); }, 3200);
   }
-
   function setFormError(id, msg) {
     var el = $(id); if (!el) return;
     el.textContent = msg || '';
@@ -130,56 +166,13 @@
     el.textContent = msg;
     el.className = 'inline-notice ' + (type === 'error' ? 'inline-notice-error' : type === 'success' ? 'inline-notice-success' : 'inline-notice-info');
   }
-
-  function isLoggedIn() { return !!getToken(); }
-
   function setActiveTab(tab) {
-    state.activeTab = tab;
     document.querySelectorAll('.student-tab').forEach(function (btn) {
       var on = btn.getAttribute('data-student-tab') === tab;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    document.querySelectorAll('.student-tab-panel').forEach(function (p) { p.classList.remove('active'); });
-    var panel = $('studentTab-' + tab);
-    if (panel) panel.classList.add('active');
-  }
-
-  // ---------- data normalization ----------
-  function normalizeTeacher(t) {
-    if (!t || typeof t !== 'object') return null;
-    var name = String(t.name || '').trim();
-    if (!name) return null;
-    var schedule = t.schedule || t.working_hours || t.days || null;
-    // normalize schedule to {Sun:{start,end,off},...}
-    var norm = {};
-    DAYS.forEach(function (d) {
-      norm[d] = { start: '', end: '', off: true };
-      var v = null;
-      if (schedule && typeof schedule === 'object') {
-        v = schedule[d] || schedule[DAY_LABELS[d]] || schedule[d.toLowerCase()] || null;
-      }
-      if (v && typeof v === 'object') {
-        var start = String(v.start || v.start_time || v.from || '').slice(0,5);
-        var end = String(v.end || v.end_time || v.to || '').slice(0,5);
-        var off = !!(v.off || v.day_off || v.closed);
-        if (start && end) off = false;
-        norm[d] = { start: start, end: end, off: off || (!start && !end) };
-      } else if (typeof v === 'string') {
-        var s = v.trim();
-        if (/^off|day off|closed|-|—$/i.test(s) || !s) norm[d] = {start:'',end:'',off:true};
-        else {
-          var m = s.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
-          if (m) norm[d] = { start: m[1], end: m[2], off: false };
-        }
-      }
-    });
-    return {
-      id: t.id,
-      name: name,
-      notes: String(t.notes || t.note || t.bio || t.subject || '').trim(),
-      schedule: norm
-    };
+    document.querySelectorAll('.student-tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === 'studentTab-' + tab); });
   }
 
   function fmtDayCell(v) {
@@ -205,20 +198,16 @@
     }).join('');
   }
 
-  function getSelectedTeachers() {
-    var ids = new Set((state.selectedTeacherIds || []).map(function (x) { return String(x); }));
-    return state.teachers.filter(function (t) { return ids.has(String(t.id)); });
-  }
-
   function renderTeacherSelection() {
     var wrap = $('studentTeacherList');
     if (!wrap) return;
     var q = ($('studentTeacherSearch') ? $('studentTeacherSearch').value : '').trim().toLowerCase();
-    var list = state.teachers.filter(function (t) {
+    var teachers = loadTeachers();
+    var list = teachers.filter(function (t) {
       if (!q) return true;
       return t.name.toLowerCase().indexOf(q) !== -1 || (t.notes || '').toLowerCase().indexOf(q) !== -1;
     });
-    if (!state.teachers.length) {
+    if (!teachers.length) {
       wrap.innerHTML = '<div class="empty-cell">No teachers available yet. Ask the admin to add teachers.</div>';
       return;
     }
@@ -226,7 +215,7 @@
       wrap.innerHTML = '<div class="empty-cell">No teachers match your search.</div>';
       return;
     }
-    var selected = new Set((state.selectedTeacherIds || []).map(function (x) { return String(x); }));
+    var selected = new Set(getSelectedIds());
     wrap.innerHTML = list.map(function (t) {
       var checked = selected.has(String(t.id)) ? ' checked' : '';
       var note = t.notes ? '<div class="teacher-pick-note">' + esc(t.notes) + '</div>' : '';
@@ -246,50 +235,43 @@
   function syncSelectionFromUI() {
     var checks = document.querySelectorAll('.teacher-pick-check');
     var ids = [];
-    checks.forEach(function (ch) { if (ch.checked) ids.push(ch.getAttribute('data-teacher-id')); });
-    // Also keep any selected ids that are not currently rendered due to search filter
     var rendered = new Set();
-    checks.forEach(function (ch) { rendered.add(String(ch.getAttribute('data-teacher-id'))); });
-    (state.selectedTeacherIds || []).forEach(function (id) {
-      var sid = String(id);
-      if (!rendered.has(sid) && ids.indexOf(sid) === -1) ids.push(sid);
+    checks.forEach(function (ch) {
+      var id = String(ch.getAttribute('data-teacher-id'));
+      rendered.add(id);
+      if (ch.checked) ids.push(id);
     });
-    state.selectedTeacherIds = ids;
+    // keep previously selected IDs that are not currently rendered due to search filter
+    getSelectedIds().forEach(function (id) {
+      if (!rendered.has(String(id)) && ids.indexOf(String(id)) === -1) ids.push(String(id));
+    });
+    return ids;
   }
 
   function renderProfile() {
-    var p = state.profile || {};
-    var user = state.user || {};
-    var name = p.name || user.name || 'Student';
-    var email = p.email || user.email || '';
-    var bio = p.bio || '';
-    var qrNumber = p.qr_number || p.qrNumber || p.student_qr_number || '';
-    var picUrl = p.profile_picture_url || p.profilePictureUrl || p.avatar_url || p.picture_url || '';
-    var qrUrl = p.qr_image_url || p.qrImageUrl || p.qr_code_url || p.qr_url || '';
+    var acc = getCurrentStudent() || {};
+    var name = acc.name || acc.username || 'Student';
+    var username = acc.username || '';
+    var bio = acc.bio || '';
+    var qrNumber = acc.qr_number || '';
+    var picUrl = acc.profile_picture_data || '';
+    var qrUrl = acc.qr_image_data || '';
 
     var nameEl = $('studentProfileName'); if (nameEl) nameEl.textContent = name;
-    var emailEl = $('studentProfileEmail'); if (emailEl) emailEl.textContent = email;
+    var emailEl = $('studentProfileEmail'); if (emailEl) emailEl.textContent = username ? ('@' + username) : '';
     var welcome = $('studentWelcomeTitle'); if (welcome) welcome.textContent = name ? ('Hi, ' + name.split(/\s+/)[0]) : 'My space';
-    var signedIn = $('studentSignedInAs'); if (signedIn) signedIn.textContent = email ? ('Signed in as ' + email) : '';
+    var signedIn = $('studentSignedInAs'); if (signedIn) signedIn.textContent = username ? ('Signed in as @' + username) : '';
 
     var avatar = $('studentProfileAvatar');
     var fallback = $('studentProfileAvatarFallback');
     if (avatar && fallback) {
-      if (picUrl) {
-        avatar.src = resolveMediaUrl(picUrl);
-        avatar.style.display = 'block';
-        fallback.style.display = 'none';
-      } else {
-        avatar.removeAttribute('src');
-        avatar.style.display = 'none';
-        fallback.style.display = 'flex';
-        fallback.textContent = (name || 'S').trim().charAt(0).toUpperCase();
-      }
+      if (picUrl) { avatar.src = picUrl; avatar.style.display = 'block'; fallback.style.display = 'none'; }
+      else { avatar.removeAttribute('src'); avatar.style.display = 'none'; fallback.style.display = 'flex'; fallback.textContent = (name || 'S').trim().charAt(0).toUpperCase(); }
     }
 
     var form = $('studentProfileForm');
     if (form) {
-      if (form.name) form.name.value = name || '';
+      if (form.name) form.name.value = acc.name || '';
       if (form.bio) form.bio.value = bio || '';
       if (form.qr_number) form.qr_number.value = qrNumber || '';
     }
@@ -300,89 +282,21 @@
     var picPrev = $('studentPicturePreview');
     var picEmpty = $('studentPictureEmpty');
     if (picPrev && picEmpty) {
-      if (picUrl) { picPrev.src = resolveMediaUrl(picUrl); picPrev.style.display = 'block'; picEmpty.style.display = 'none'; }
+      if (picUrl) { picPrev.src = picUrl; picPrev.style.display = 'block'; picEmpty.style.display = 'none'; }
       else { picPrev.removeAttribute('src'); picPrev.style.display = 'none'; picEmpty.style.display = 'block'; }
     }
-
     var qrPrev = $('studentQrPreview');
     var qrEmpty = $('studentQrEmpty');
     if (qrPrev && qrEmpty) {
-      if (qrUrl) { qrPrev.src = resolveMediaUrl(qrUrl); qrPrev.style.display = 'block'; qrEmpty.style.display = 'none'; }
+      if (qrUrl) { qrPrev.src = qrUrl; qrPrev.style.display = 'block'; qrEmpty.style.display = 'none'; }
       else { qrPrev.removeAttribute('src'); qrPrev.style.display = 'none'; qrEmpty.style.display = 'block'; }
     }
   }
 
-  function resolveMediaUrl(url) {
-    if (!url) return '';
-    if (/^(https?:)?\/\//i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) return url;
-    var b = apiBase();
-    if (url.startsWith('/')) return b ? (b + url) : url;
-    return b ? (b + '/' + url) : url;
-  }
-
-  // ---------- API calls ----------
-  async function fetchMe() {
-    var data = await api('/api/auth/me');
-    return data && (data.user || data);
-  }
-
-  function profileStorageKey() {
-    var u = state.user || getCachedUser() || {};
-    return 'darsly_student_profile_' + String(u.id || u.email || 'anon');
-  }
-  function loadLocalProfile() {
-    try { return JSON.parse(localStorage.getItem(profileStorageKey()) || 'null') || {}; } catch (e) { return {}; }
-  }
-  function saveLocalProfile(patch) {
-    try {
-      var cur = loadLocalProfile();
-      var next = Object.assign({}, cur, patch || {});
-      localStorage.setItem(profileStorageKey(), JSON.stringify(next));
-      return next;
-    } catch (e) { return patch || {}; }
-  }
-
-  async function fetchProfile() {
-    // Try student profile endpoint; fall back to /api/auth/me
-    try {
-      var data;
-      try { data = await api('/api/student/profile'); }
-      catch (e1) { if (e1.status===404) data = await api('/api/profile'); else throw e1; }
-      var p = (data && (data.profile || data.user || data)) || {};
-      return Object.assign({}, loadLocalProfile(), p);
-    } catch (e) {
-      if (e.status === 404 || e.network) {
-        try { var me = await fetchMe(); return Object.assign({}, loadLocalProfile(), me || {}); } catch (e2) { return Object.assign({}, getCachedUser() || {}, loadLocalProfile()); }
-      }
-      throw e;
-    }
-  }
-
-  async function saveProfile(payload) {
-    // Try PUT /api/student/profile, fallback to /api/auth/profile
-    try {
-      var data = await api('/api/student/profile', { method: 'PUT', body: payload });
-      var p = (data && (data.profile || data.user || data)) || payload;
-      saveLocalProfile(payload);
-      return p;
-    } catch (e) {
-      if (e.status === 404) {
-        try {
-          var data2 = await api('/api/auth/profile', { method: 'PUT', body: payload });
-          saveLocalProfile(payload);
-          return (data2 && (data2.profile || data2.user || data2)) || payload;
-        } catch (e2) {
-          if (e2.status === 404 || e2.network) { return saveLocalProfile(payload); }
-          throw e2;
-        }
-      }
-      if (e.network) { return saveLocalProfile(payload); }
-      throw e;
-    }
-  }
-
-  function fileToDataUrl(file) {
+  function readFileAsDataUrl(file, maxBytes) {
     return new Promise(function (resolve, reject) {
+      if (!file) { reject(new Error('No file selected')); return; }
+      if (maxBytes && file.size > maxBytes) { reject(new Error('Image is too large. Please use a smaller image.')); return; }
       var reader = new FileReader();
       reader.onload = function () { resolve(String(reader.result || '')); };
       reader.onerror = function () { reject(new Error('Could not read file')); };
@@ -390,424 +304,154 @@
     });
   }
 
-  async function uploadProfilePicture(file) {
-    var fd = new FormData();
-    fd.append('picture', file);
-    fd.append('photo', file);
-    fd.append('file', file);
-    var paths = ['/api/student/profile/picture', '/api/profile/photo', '/api/student/profile/avatar', '/api/me/avatar'];
-    for (var i = 0; i < paths.length; i++) {
-      try {
-        var data = await api(paths[i], { method: 'POST', body: fd });
-        var p = (data && (data.profile || data.user || data)) || {};
-        if (!p.profile_picture_url && (data && data.url)) p.profile_picture_url = data.url;
-        saveLocalProfile(p);
-        return p;
-      } catch (e) {
-        if (e.status === 404 || e.status === 405) continue;
-        if (e.network) { var url = await fileToDataUrl(file); return saveLocalProfile({ profile_picture_url: url }); }
-        throw e;
-      }
-    }
-    var url2 = await fileToDataUrl(file);
-    return saveLocalProfile({ profile_picture_url: url2 });
-  }
-
-  async function uploadQrImage(file) {
-    var fd = new FormData();
-    fd.append('qr_image', file);
-    fd.append('qr', file);
-    fd.append('file', file);
-    var paths = ['/api/student/profile/qr-image', '/api/profile/qr-image', '/api/student/profile/qr', '/api/me/qr-image'];
-    for (var i = 0; i < paths.length; i++) {
-      try {
-        var data = await api(paths[i], { method: 'POST', body: fd });
-        var p = (data && (data.profile || data.user || data)) || {};
-        if (!p.qr_image_url && (data && data.url)) p.qr_image_url = data.url;
-        saveLocalProfile(p);
-        return p;
-      } catch (e) {
-        if (e.status === 404 || e.status === 405) continue;
-        if (e.network) { var url = await fileToDataUrl(file); return saveLocalProfile({ qr_image_url: url }); }
-        throw e;
-      }
-    }
-    var url2 = await fileToDataUrl(file);
-    return saveLocalProfile({ qr_image_url: url2 });
-  }
-
-  function localTeachersFallback() {
-    try {
-      var raw = localStorage.getItem((window.DARSLY_CONFIG && window.DARSLY_CONFIG.storageKey) || 'darsly_teachers_v2');
-      var parsed = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(parsed)) return [];
-      return parsed.map(normalizeTeacher).filter(Boolean);
-    } catch (e) { return []; }
-  }
-
-  async function fetchTeachers() {
-    // Prefer public teachers endpoint; fallback to admin/public variants
-    var paths = ['/api/teachers', '/api/schedule/teachers', '/api/catalog/teachers', '/api/public/teachers'];
-    var lastErr = null;
-    for (var i = 0; i < paths.length; i++) {
-      try {
-        var data = await api(paths[i]);
-        var list = Array.isArray(data) ? data : (data && (data.teachers || data.items || data.data)) || [];
-        return list.map(normalizeTeacher).filter(Boolean);
-      } catch (e) {
-        lastErr = e;
-        if (e.status === 404) continue;
-        // Network/backend unavailable: fallback to local static teachers
-        if (e.network) return localTeachersFallback();
-        throw e;
-      }
-    }
-    // No API endpoint found - use local static teachers
-    return localTeachersFallback();
-  }
-
-  function selectionStorageKey() {
-    var u = state.user || getCachedUser() || {};
-    var id = u.id || u.email || 'anon';
-    return 'darsly_student_selection_' + String(id);
-  }
-  function loadLocalSelection() {
-    try { var raw = localStorage.getItem(selectionStorageKey()); var v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v.map(String) : []; } catch (e) { return []; }
-  }
-  function saveLocalSelection(ids) {
-    try { localStorage.setItem(selectionStorageKey(), JSON.stringify(ids || [])); } catch (e) {}
-  }
-
-  async function fetchSelectedTeacherIds() {
-    var paths = ['/api/student/teachers/selected', '/api/student/selections', '/api/student/selected-teachers'];
-    for (var i = 0; i < paths.length; i++) {
-      try {
-        var data = await api(paths[i]);
-        var ids = Array.isArray(data) ? data : (data && (data.teacher_ids || data.selected_teacher_ids || data.ids || data.teachers));
-        if (Array.isArray(ids)) {
-          return ids.map(function (x) { return (x && typeof x === 'object') ? String(x.id || x.teacher_id) : String(x); }).filter(function (x) { return x && x !== 'undefined' && x !== 'null'; });
-        }
-        return [];
-      } catch (e) {
-        if (e.status === 404) continue;
-        if (e.network) return loadLocalSelection();
-        throw e;
-      }
-    }
-    return loadLocalSelection();
-  }
-
-  async function saveSelectedTeacherIds(ids) {
-    var payload = { teacher_ids: ids };
-    var paths = [
-      ['/api/student/teachers/selected', 'PUT'],
-      ['/api/student/selections', 'PUT'],
-      ['/api/student/selected-teachers', 'PUT'],
-      ['/api/student/teachers/selected', 'POST']
-    ];
-    var lastErr = null;
-    for (var i = 0; i < paths.length; i++) {
-      try {
-        var data = await api(paths[i][0], { method: paths[i][1], body: payload });
-        saveLocalSelection(ids);
-        return data;
-      } catch (e) {
-        lastErr = e;
-        if (e.status === 404 || e.status === 405) continue;
-        if (e.network) { saveLocalSelection(ids); return { ok: true, local: true }; }
-        throw e;
-      }
-    }
-    // No backend endpoint yet - persist locally so UI works
-    saveLocalSelection(ids);
-    return { ok: true, local: true };
-  }
-
-  async function fetchMyTimetable() {
-    // Try dedicated endpoint first
-    try {
-      var data = await api('/api/student/timetable');
-      var list = Array.isArray(data) ? data : (data && (data.teachers || data.items || data.timetable)) || [];
-      var normalized = list.map(normalizeTeacher).filter(Boolean);
-      if (normalized.length || (data && data.ok)) return normalized;
-      // if empty array returned, it's valid (no selection)
-      return normalized;
-    } catch (e) {
-      if (e.status !== 404) throw e;
-    }
-    // Fallback: fetch teachers + selection and filter client-side
-    var teachers = await fetchTeachers();
-    state.teachers = teachers;
-    var ids = await fetchSelectedTeacherIds();
-    state.selectedTeacherIds = ids;
-    return getSelectedTeachers();
-  }
-
-  // ---------- flows ----------
-  async function loadStudentDashboard(opts) {
-    opts = opts || {};
+  function loadStudentDashboard() {
     if (!isLoggedIn()) { showView('studentLoginView'); return; }
     showView('studentAppView');
-    setInlineMsg('studentTimetableMsg', 'Loading...', 'info');
-    setInlineMsg('studentTeachersMsg', '', null);
-
-    try {
-      // Load profile
-      try {
-        var profile = await fetchProfile();
-        if (profile) {
-          state.profile = profile;
-          if (profile.name || profile.email) {
-            state.user = Object.assign({}, state.user || {}, { name: profile.name || (state.user||{}).name, email: profile.email || (state.user||{}).email, id: profile.id || (state.user||{}).id });
-            setCachedUser(state.user);
-          }
-        }
-      } catch (e) {
-        if (e.status === 401) { handleAuthExpired(); return; }
-        console.warn('Profile load failed:', e);
-      }
-      renderProfile();
-
-      // Load teachers and selection in parallel
-      var teachers = [];
-      var selectedIds = [];
-      var timetableTeachers = null;
-      try {
-        var results = await Promise.allSettled([fetchTeachers(), fetchSelectedTeacherIds()]);
-        if (results[0].status === 'fulfilled') teachers = results[0].value;
-        else throw results[0].reason;
-        if (results[1].status === 'fulfilled') selectedIds = results[1].value;
-        else if (results[1].reason && results[1].reason.status === 401) { handleAuthExpired(); return; }
-        else console.warn('Selection load failed:', results[1].reason);
-        state.teachers = teachers;
-        state.selectedTeacherIds = selectedIds;
-      } catch (e) {
-        if (e.status === 401) { handleAuthExpired(); return; }
-        setInlineMsg('studentTeachersMsg', 'Could not load teachers: ' + e.message, 'error');
-        setInlineMsg('studentTimetableMsg', 'Could not load timetable: ' + e.message, 'error');
-        renderTeacherSelection();
-        renderTimetable([]);
-        return;
-      }
-
-      renderTeacherSelection();
-      renderTimetable(getSelectedTeachers());
-      setInlineMsg('studentTimetableMsg', '', null);
-      if (!state.selectedTeacherIds.length) {
-        setInlineMsg('studentTimetableMsg', 'You have not selected any teachers yet. Open "Choose teachers" to pick them.', 'info');
-      }
-    } catch (e) {
-      if (e.status === 401) { handleAuthExpired(); return; }
-      showGlobalMessage(e.message || 'Failed to load student data.', 'error');
-    }
+    renderProfile();
+    renderTeacherSelection();
+    renderTimetable(getSelectedTeachers());
+    setInlineMsg('studentTimetableMsg', getSelectedIds().length ? '' : 'You have not selected any teachers yet. Open "Choose teachers" to pick them.', getSelectedIds().length ? null : 'info');
   }
 
-  function handleAuthExpired() {
-    setToken('');
-    setCachedUser(null);
-    state.user = null;
-    state.profile = null;
-    state.selectedTeacherIds = [];
-    showView('studentLoginView');
-    showGlobalMessage('Your session expired. Please sign in again.', 'error');
-  }
-
-  async function handleLoginSubmit(e) {
-    e.preventDefault();
-    setFormError('studentLoginError', '');
-    var form = e.target;
-    var email = (form.email.value || '').trim().toLowerCase();
-    var password = (form.password.value || '').toString();
-    if (!email || !password) { setFormError('studentLoginError', 'Email and password are required.'); return; }
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Signing in...'; }
-    try {
-      var data = await api('/api/auth/login', { method: 'POST', body: { email: email, password: password } });
-      var token = data && (data.token || data.access_token);
-      var user = data && (data.user || data.student || null);
-      if (!token) throw new Error('Login failed: no token returned.');
-      setToken(token);
-      state.user = user;
-      setCachedUser(user);
-      form.reset();
-      showGlobalMessage('Signed in successfully.', 'success');
-      await loadStudentDashboard();
-    } catch (err) {
-      setFormError('studentLoginError', err.message || 'Login failed.');
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Sign in'; }
-    }
-  }
-
-  async function handleRegisterSubmit(e) {
+  function handleRegister(e) {
     e.preventDefault();
     setFormError('studentRegisterError', '');
     var form = e.target;
-    var name = (form.name.value || '').trim();
-    var email = (form.email.value || '').trim().toLowerCase();
-    var password = (form.password.value || '').toString();
-    if (!name) { setFormError('studentRegisterError', 'Name is required.'); return; }
-    if (!email) { setFormError('studentRegisterError', 'Email is required.'); return; }
-    if (password.length < 6) { setFormError('studentRegisterError', 'Password must be at least 6 characters.'); return; }
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Creating account...'; }
-    try {
-      var data = await api('/api/auth/register', { method: 'POST', body: { name: name, email: email, password: password } });
-      var token = data && (data.token || data.access_token);
-      var user = data && (data.user || data.student || null);
-      if (!token) throw new Error('Registration failed: no token returned.');
-      setToken(token);
-      state.user = user;
-      setCachedUser(user);
-      form.reset();
-      showGlobalMessage('Account created. Welcome!', 'success');
-      await loadStudentDashboard();
-    } catch (err) {
-      setFormError('studentRegisterError', err.message || 'Registration failed.');
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Create account'; }
-    }
+    var username = normUser(form.username && form.username.value);
+    var password = String((form.password && form.password.value) || '');
+    if (!username) { setFormError('studentRegisterError', 'Username is required.'); return; }
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) { setFormError('studentRegisterError', 'Username must be 3-30 chars (letters, numbers, dot, _ or -).'); return; }
+    if (password.length < 4) { setFormError('studentRegisterError', 'Password must be at least 4 characters.'); return; }
+    var map = loadStudentsMap();
+    if (map[username]) { setFormError('studentRegisterError', 'This username is already taken.'); return; }
+    map[username] = {
+      id: uid(),
+      username: username,
+      name: username,
+      password: password,
+      bio: '',
+      qr_number: '',
+      profile_picture_data: '',
+      qr_image_data: '',
+      selectedTeacherIds: [],
+      created_at: new Date().toISOString()
+    };
+    saveStudentsMap(map);
+    setSession(username);
+    form.reset();
+    showGlobalMessage('Account created. Welcome!', 'success');
+    loadStudentDashboard();
   }
 
-  async function handleLogout() {
-    try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
-    setToken('');
-    setCachedUser(null);
-    state.user = null;
-    state.profile = null;
-    state.teachers = [];
-    state.selectedTeacherIds = [];
+  function handleLogin(e) {
+    e.preventDefault();
+    setFormError('studentLoginError', '');
+    var form = e.target;
+    var username = normUser(form.username && form.username.value);
+    var password = String((form.password && form.password.value) || '');
+    if (!username || !password) { setFormError('studentLoginError', 'Username and password are required.'); return; }
+    var map = loadStudentsMap();
+    var acc = map[username];
+    if (!acc || String(acc.password) !== password) { setFormError('studentLoginError', 'Incorrect username or password.'); return; }
+    setSession(username);
+    form.reset();
+    showGlobalMessage('Signed in successfully.', 'success');
+    loadStudentDashboard();
+  }
+
+  function handleLogout() {
+    clearSession();
     showView('studentLoginView');
     showGlobalMessage('You have been logged out.', 'success');
   }
 
-  async function handleSaveProfile(e) {
+  function handleSaveProfile(e) {
     e.preventDefault();
     setFormError('studentProfileError', '');
-    var status = $('studentProfileSaveStatus');
     var form = e.target;
-    var payload = {
-      name: (form.name.value || '').trim(),
-      bio: (form.bio.value || '').trim(),
-      qr_number: (form.qr_number.value || '').trim()
-    };
-    if (!payload.name) { setFormError('studentProfileError', 'Name is required.'); return; }
-    var btn = form.querySelector('button[type="submit"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
-    if (status) status.textContent = 'Saving...';
-    try {
-      var updated = await saveProfile(payload);
-      state.profile = Object.assign({}, state.profile || {}, updated || {}, payload);
-      if (state.profile.name) { state.user = Object.assign({}, state.user || {}, { name: state.profile.name }); setCachedUser(state.user); }
-      renderProfile();
-      if (status) status.textContent = 'Saved.';
-      showGlobalMessage('Profile saved.', 'success');
-    } catch (err) {
-      if (err.status === 401) { handleAuthExpired(); return; }
-      setFormError('studentProfileError', err.message || 'Could not save profile.');
-      if (status) status.textContent = '';
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Save profile'; }
-      setTimeout(function(){ if (status) status.textContent = ''; }, 2500);
-    }
+    var name = String((form.name && form.name.value) || '').trim();
+    var bio = String((form.bio && form.bio.value) || '').trim();
+    var qrNumber = String((form.qr_number && form.qr_number.value) || '').trim();
+    if (!name) { setFormError('studentProfileError', 'Name is required.'); return; }
+    var acc = saveCurrentStudent({ name: name, bio: bio, qr_number: qrNumber });
+    if (!acc) { setFormError('studentProfileError', 'Please sign in again.'); showView('studentLoginView'); return; }
+    renderProfile();
+    var status = $('studentProfileSaveStatus');
+    if (status) { status.textContent = 'Saved.'; setTimeout(function(){ status.textContent = ''; }, 2000); }
+    showGlobalMessage('Profile saved.', 'success');
   }
 
-  async function handleUploadPicture(e) {
+  async function handlePictureUpload(e) {
     e.preventDefault();
     var status = $('studentPictureStatus');
     var input = $('studentPictureInput');
     var file = input && input.files && input.files[0];
     if (!file) { if (status) status.textContent = 'Choose an image first.'; return; }
-    var btn = e.target.querySelector('button[type="submit"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
     if (status) status.textContent = 'Uploading...';
     try {
-      var updated = await uploadProfilePicture(file);
-      state.profile = Object.assign({}, state.profile || {}, updated || {});
-      if (!state.profile.profile_picture_url && updated && updated.url) state.profile.profile_picture_url = updated.url;
+      var dataUrl = await readFileAsDataUrl(file, 2 * 1024 * 1024);
+      saveCurrentStudent({ profile_picture_data: dataUrl });
       renderProfile();
       if (input) input.value = '';
       if (status) status.textContent = 'Uploaded.';
-      showGlobalMessage('Profile picture uploaded.', 'success');
+      showGlobalMessage('Profile picture saved.', 'success');
     } catch (err) {
-      if (err.status === 401) { handleAuthExpired(); return; }
       if (status) status.textContent = err.message || 'Upload failed.';
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Upload picture'; }
-      setTimeout(function(){ if (status && status.textContent === 'Uploaded.') status.textContent = ''; }, 2500);
     }
+    setTimeout(function(){ if (status && status.textContent === 'Uploaded.') status.textContent = ''; }, 2000);
   }
 
-  async function handleUploadQr(e) {
+  async function handleQrUpload(e) {
     e.preventDefault();
     var status = $('studentQrStatus');
     var input = $('studentQrInput');
     var file = input && input.files && input.files[0];
     if (!file) { if (status) status.textContent = 'Choose an image first.'; return; }
-    var btn = e.target.querySelector('button[type="submit"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Uploading...'; }
     if (status) status.textContent = 'Uploading...';
     try {
-      var updated = await uploadQrImage(file);
-      state.profile = Object.assign({}, state.profile || {}, updated || {});
-      if (!state.profile.qr_image_url && updated && updated.url) state.profile.qr_image_url = updated.url;
+      var dataUrl = await readFileAsDataUrl(file, 2 * 1024 * 1024);
+      saveCurrentStudent({ qr_image_data: dataUrl });
       renderProfile();
       if (input) input.value = '';
       if (status) status.textContent = 'Uploaded.';
-      showGlobalMessage('QR image uploaded.', 'success');
+      showGlobalMessage('QR image saved. You can use it to register presence.', 'success');
     } catch (err) {
-      if (err.status === 401) { handleAuthExpired(); return; }
       if (status) status.textContent = err.message || 'Upload failed.';
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Upload QR image'; }
-      setTimeout(function(){ if (status && status.textContent === 'Uploaded.') status.textContent = ''; }, 2500);
     }
+    setTimeout(function(){ if (status && status.textContent === 'Uploaded.') status.textContent = ''; }, 2000);
   }
 
-  async function handleSaveTeacherSelection() {
-    syncSelectionFromUI();
-    var btn = $('saveStudentTeachersBtn');
+  function handleSaveTeachers() {
+    var ids = syncSelectionFromUI();
+    var existing = getExistingTeacherIdSet();
+    ids = ids.filter(function (id) { return existing.has(String(id)); });
+    var acc = saveCurrentStudent({ selectedTeacherIds: ids });
+    if (!acc) { showGlobalMessage('Please sign in again.', 'error'); showView('studentLoginView'); return; }
+    renderTeacherSelection();
+    renderTimetable(getSelectedTeachers());
+    setInlineMsg('studentTimetableMsg', ids.length ? '' : 'You have not selected any teachers yet. Open "Choose teachers" to pick them.', ids.length ? null : 'info');
     var status = $('studentTeachersSaveStatus');
-    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
-    if (status) status.textContent = 'Saving...';
-    try {
-      await saveSelectedTeacherIds(state.selectedTeacherIds);
-      renderTimetable(getSelectedTeachers());
-      if (status) status.textContent = 'Saved.';
-      setInlineMsg('studentTimetableMsg', state.selectedTeacherIds.length ? '' : 'You have not selected any teachers yet. Open "Choose teachers" to pick them.', state.selectedTeacherIds.length ? null : 'info');
-      showGlobalMessage('Your teacher selection was saved.', 'success');
-    } catch (err) {
-      if (err.status === 401) { handleAuthExpired(); return; }
-      if (status) status.textContent = '';
-      showGlobalMessage(err.message || 'Could not save teacher selection.', 'error');
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Save my teachers'; }
-      setTimeout(function(){ if (status) status.textContent = ''; }, 2500);
-    }
+    if (status) { status.textContent = 'Saved.'; setTimeout(function(){ status.textContent = ''; }, 2000); }
+    showGlobalMessage(ids.length ? 'Your teacher selection was saved.' : 'Selection cleared. Your timetable is now empty.', 'success');
   }
 
-  // ---------- events / init ----------
   function bindEvents() {
     var navStudentBtn = $('navStudentBtn');
     if (navStudentBtn) navStudentBtn.addEventListener('click', function () {
-      if (isLoggedIn()) loadStudentDashboard();
-      else showView('studentLoginView');
+      if (isLoggedIn()) loadStudentDashboard(); else showView('studentLoginView');
     });
-
     var showReg = $('showStudentRegisterBtn');
     if (showReg) showReg.addEventListener('click', function () { showView('studentRegisterView'); setFormError('studentRegisterError',''); });
     var showLogin = $('showStudentLoginBtn');
     if (showLogin) showLogin.addEventListener('click', function () { showView('studentLoginView'); setFormError('studentLoginError',''); });
 
     var loginForm = $('studentLoginForm');
-    if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
+    if (loginForm) loginForm.addEventListener('submit', handleLogin);
     var regForm = $('studentRegisterForm');
-    if (regForm) regForm.addEventListener('submit', handleRegisterSubmit);
-
+    if (regForm) regForm.addEventListener('submit', handleRegister);
     var logoutBtn = $('studentLogoutBtn');
     if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
 
-    // Tabs
     document.querySelectorAll('.student-tab[data-student-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var tab = btn.getAttribute('data-student-tab');
@@ -820,49 +464,32 @@
 
     var profileForm = $('studentProfileForm');
     if (profileForm) profileForm.addEventListener('submit', handleSaveProfile);
-
     var picForm = $('studentPictureForm');
-    if (picForm) picForm.addEventListener('submit', handleUploadPicture);
-
+    if (picForm) picForm.addEventListener('submit', handlePictureUpload);
     var qrForm = $('studentQrForm');
-    if (qrForm) qrForm.addEventListener('submit', handleUploadQr);
-
+    if (qrForm) qrForm.addEventListener('submit', handleQrUpload);
     var saveTeachersBtn = $('saveStudentTeachersBtn');
-    if (saveTeachersBtn) saveTeachersBtn.addEventListener('click', handleSaveTeacherSelection);
+    if (saveTeachersBtn) saveTeachersBtn.addEventListener('click', handleSaveTeachers);
 
     var search = $('studentTeacherSearch');
     if (search) search.addEventListener('input', function () { renderTeacherSelection(); });
-
     var refreshBtn = $('studentRefreshTimetableBtn');
-    if (refreshBtn) refreshBtn.addEventListener('click', function () { loadStudentDashboard({ force: true }); });
+    if (refreshBtn) refreshBtn.addEventListener('click', function () { loadStudentDashboard(); showGlobalMessage('Timetable refreshed.', 'success'); });
 
-    // Keep selection in sync when checkboxes change
     var list = $('studentTeacherList');
     if (list) list.addEventListener('change', function (e) {
       if (e.target && e.target.classList.contains('teacher-pick-check')) {
-        syncSelectionFromUI();
-        // live update timetable preview count
+        // just keep count fresh visually by re-rendering timetable count
         var count = $('studentTimetableCount');
-        if (count) count.textContent = getSelectedTeachers().length + (getSelectedTeachers().length === 1 ? ' teacher' : ' teachers');
+        if (count) { var c = getSelectedTeachers().length; count.textContent = c + (c === 1 ? ' teacher' : ' teachers'); }
       }
     });
-
-    // When other nav buttons are used (schedule/admin), app.js will show their views.
-    // No extra work needed because app.js showView hides all .view.
   }
 
   function init() {
     bindEvents();
-    // If the page loads with a #student hash, open student area.
     if (location.hash === '#student') {
-      if (isLoggedIn()) loadStudentDashboard();
-      else showView('studentLoginView');
-    }
-    // If logged in, gently refresh user/profile in background (non-blocking)
-    if (isLoggedIn()) {
-      fetchMe().then(function (user) {
-        if (user) { state.user = Object.assign({}, state.user || {}, user); setCachedUser(state.user); renderProfile(); }
-      }).catch(function () { /* ignore */ });
+      if (isLoggedIn()) loadStudentDashboard(); else showView('studentLoginView');
     }
   }
 

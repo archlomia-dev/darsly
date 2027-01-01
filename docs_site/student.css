@@ -79,3 +79,17 @@
   .profile-summary { align-items:flex-start; }
   .avatar-preview { width:110px; height:110px; }
 }
+
+/* Small polish: subtle glass + simple animations (static-friendly) */
+#studentAppView .panel,
+#studentLoginView .panel,
+#studentRegisterView .panel {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+#studentAppView .panel:hover { box-shadow: 0 6px 18px rgba(31,41,51,0.04); }
+.student-tab-panel.active { animation: studentFade .18s ease; }
+@keyframes studentFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.teacher-pick { transition: background .15s ease, border-color .15s ease, transform .1s ease; }
+.teacher-pick:active { transform: scale(0.998); }

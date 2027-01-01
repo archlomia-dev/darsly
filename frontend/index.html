@@ -22,10 +22,10 @@
         </div>
       </div>
       <div class="topbar-right">
-        <button id="navScheduleBtn" class="btn btn-ghost" type="button">Schedule</button>
-        <button id="navStudentBtn" class="btn btn-ghost" type="button">Student</button>
-        <button id="navAdminBtn" class="btn btn-secondary" type="button">Admin</button>
-        <button id="logoutAdminBtn" class="btn btn-ghost hidden" type="button">Log out</button>
+        <button id="navScheduleBtn" class="btn btn-ghost icon icon-schedule" type="button">Schedule</button>
+        <button id="navStudentBtn" class="btn btn-ghost icon icon-student" type="button">Student</button>
+        <button id="navAdminBtn" class="btn btn-secondary icon icon-admin" type="button">Admin</button>
+        <button id="logoutAdminBtn" class="btn btn-ghost icon icon-logout hidden" type="button">Log out</button>
       </div>
     </header>
 
@@ -80,14 +80,14 @@
           <div>
             <p class="eyebrow">Student</p>
             <h1>Student sign in</h1>
-            <p class="muted">Sign in to see your personal timetable and profile.</p>
+            <p class="muted">Sign in with your username and password to see your personal timetable.</p>
           </div>
         </div>
         <div class="panel panel-narrow">
           <form id="studentLoginForm" class="form" novalidate>
             <label class="field">
-              <span>Email</span>
-              <input type="email" name="email" autocomplete="email" required placeholder="you@example.com">
+              <span>Username</span>
+              <input type="text" name="username" autocomplete="username" required placeholder="Your username">
             </label>
             <label class="field">
               <span>Password</span>
@@ -98,6 +98,7 @@
               <button type="submit" class="btn btn-primary">Sign in</button>
               <button type="button" class="btn btn-ghost" id="showStudentRegisterBtn">Create account</button>
             </div>
+            <p class="form-hint">No server needed. Your account is saved on this device (localStorage).</p>
           </form>
         </div>
       </section>
@@ -107,28 +108,25 @@
           <div>
             <p class="eyebrow">Student</p>
             <h1>Create student account</h1>
-            <p class="muted">Register to choose your teachers and get a clean personal timetable.</p>
+            <p class="muted">Create a simple account (username + password) to choose teachers and build your timetable.</p>
           </div>
         </div>
         <div class="panel panel-narrow">
           <form id="studentRegisterForm" class="form" novalidate>
             <label class="field">
-              <span>Full name</span>
-              <input type="text" name="name" autocomplete="name" required placeholder="Your name">
-            </label>
-            <label class="field">
-              <span>Email</span>
-              <input type="email" name="email" autocomplete="email" required placeholder="you@example.com">
+              <span>Username</span>
+              <input type="text" name="username" autocomplete="username" required placeholder="Choose a username">
             </label>
             <label class="field">
               <span>Password</span>
-              <input type="password" name="password" autocomplete="new-password" required placeholder="At least 6 characters">
+              <input type="password" name="password" autocomplete="new-password" required placeholder="At least 4 characters">
             </label>
             <div id="studentRegisterError" class="form-error" role="alert" aria-live="polite"></div>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary">Create account</button>
               <button type="button" class="btn btn-ghost" id="showStudentLoginBtn">I already have an account</button>
             </div>
+            <p class="form-hint">No server needed. Your account is saved on this device (localStorage).</p>
           </form>
         </div>
       </section>
@@ -161,7 +159,7 @@
               </div>
               <div class="toolbar">
                 <span id="studentTimetableCount" class="muted small">0 teachers</span>
-                <button id="studentRefreshTimetableBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                <button id="studentRefreshTimetableBtn" class="btn btn-ghost btn-sm icon icon-refresh" type="button">Refresh</button>
               </div>
             </div>
             <div id="studentTimetableMsg" class="inline-notice hidden"></div>
@@ -467,7 +465,7 @@
               <div class="toolbar">
                 <span id="adminStudentsCount" class="muted small">0 students</span>
                 <input id="adminStudentSearch" class="input" type="search" placeholder="Search student name / QR..." aria-label="Search students">
-                <button id="refreshStudentsBtn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+                <button id="refreshStudentsBtn" class="btn btn-secondary btn-sm icon icon-refresh" type="button">Refresh</button>
               </div>
             </div>
             <div id="adminStudentsStatus" class="muted small" style="padding:0 0 .75rem 0;"></div>

@@ -255,21 +255,102 @@
   }
   function deleteEntry(id){ refresh(); const e=schedule.find(x=>String(x.id)===String(id)); if(!e) return; if(!confirm(`Delete ${e.className} / ${e.teacherName} / ${DAY_LABELS[e.day]}?`)) return; schedule=schedule.filter(x=>String(x.id)!==String(id)); saveSchedule(schedule); renderAdmin(); renderPublic(); showMessage('Entry deleted.','success'); }
 
-  function loadStudentAccounts(){ const raw=loadJson(CFG.studentsKey||'darsly_students_v1',{}); if(Array.isArray(raw)) return raw; if(raw&&typeof raw==='object') return Object.values(raw); return []; }
+  function normUser(u){ return String(u||'').trim().toLowerCase(); }
+  function loadStudentAccounts(){
+    // Merge both keys (student.js uses both)
+    const keys = [CFG.studentsKey||'darsly_students_v1', 'darsly_accounts_v1', 'darsly_students_v1'];
+    const map = {};
+    keys.forEach(key => {
+      const raw = loadJson(key, null);
+      const list = Array.isArray(raw) ? raw : (raw && typeof raw==='object' ? Object.values(raw) : []);
+      list.forEach(s => {
+        if(!s || typeof s!=='object') return;
+        const username = normUser(s.username || s.name || s.user || '');
+        if(!username) return;
+        const prev = map[username] || {};
+        map[username] = Object.assign({username}, prev, s, {username});
+      });
+    });
+    return Object.values(map).sort((a,b)=>String(a.username||'').localeCompare(String(b.username||'')));
+  }
+  function saveStudentAccountsMapFromList(list){
+    const map = {};
+    (Array.isArray(list)?list:[]).forEach(s=>{ if(!s||typeof s!=='object') return; const u=normUser(s.username||s.name||''); if(!u) return; map[u]=Object.assign({},s,{username:u}); });
+    saveJson(CFG.studentsKey||'darsly_students_v1', map);
+    saveJson('darsly_accounts_v1', map);
+    return map;
+  }
   function loadPresenceLogs(){ const raw=loadJson('darsly_presence_logs_v1',[]); return Array.isArray(raw)?raw:[]; }
   function renderAdminStudents(){
     const body=$('adminStudentsPresenceBody'); if(!body) return; const status=$('adminStudentsStatus'); const q=String(($('adminStudentSearch')&&$('adminStudentSearch').value)||'').trim().toLowerCase();
     const students=loadStudentAccounts().filter(s=>s&&typeof s==='object'); const logs=loadPresenceLogs(); const lastByQr={};
     logs.forEach(l=>{ const qr=String(l.qr_number||l.qrNumber||'').trim(); if(!qr) return; const ts=l.created_at||l.createdAt||''; if(!lastByQr[qr]||String(ts)>String(lastByQr[qr])) lastByQr[qr]=ts; });
-    let list=students.map(s=>({name:s.name||s.username||'Student',username:s.username||'',bio:s.bio||'',qr:s.qr_number||s.qrNumber||'',qrImage:s.qr_image_data||s.qrImageData||s.qr_image||'',last:lastByQr[String(s.qr_number||s.qrNumber||'').trim()]||''}));
-    if(q) list=list.filter(s=>`${s.name} ${s.username} ${s.bio} ${s.qr}`.toLowerCase().includes(q));
+    let list=students.map(s=>({name:s.name||s.username||'Student',username:s.username||'',bio:s.bio||'',qr:s.qr_number||s.qrNumber||'',qrImage:s.qr_image_data||s.qrImageData||s.qr_image||'',last:lastByQr[String(s.qr_number||s.qrNumber||'').trim()]||'',selectedClassName:s.selectedClassName||'',selectedTeacherName:s.selectedTeacherName||''}));
+    if(q) list=list.filter(s=>`${s.name} ${s.username} ${s.bio} ${s.qr} ${s.selectedClassName} ${s.selectedTeacherName}`.toLowerCase().includes(q));
     const count=$('adminStudentsCount'); if(count) count.textContent=list.length+(list.length===1?' student':' students');
-    if(status) status.textContent=list.length?'Loaded from localStorage (static mode).':'No student accounts found on this device yet.';
-    if(!list.length){ body.innerHTML='<tr><td colspan="6" class="empty-cell">No student data found.</td></tr>'; return; }
-    body.innerHTML=list.map(s=>{ const qrImg=s.qrImage?`<a href="${s.qrImage}" target="_blank" rel="noopener"><img src="${s.qrImage}" alt="QR" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #ddd;"></a>`:'<span class="muted">—</span>'; const last=s.last?esc(String(s.last).replace('T',' ').slice(0,19)):'<span class="muted">—</span>'; const presence=s.last?'<span class="badge badge-ok">Registered</span>':'<span class="badge">No record</span>'; return `<tr><td data-label="Student"><div style="font-weight:600;">${esc(s.name)}</div><div class="muted small">@${esc(s.username)}</div></td><td data-label="Bio">${esc(s.bio||'')||'<span class="muted">—</span>'}</td><td data-label="QR number">${esc(s.qr||'')||'<span class="muted">—</span>'}</td><td data-label="QR image">${qrImg}</td><td data-label="Presence">${presence}</td><td data-label="Last registered">${last}</td></tr>`; }).join('');
+    if(status) status.textContent=list.length?'Loaded from localStorage (static mode). Shared DB sync can replace this source later.':'No student accounts found on this device yet.';
+    if(!list.length){ body.innerHTML='<tr><td colspan="7" class="empty-cell">No student data found.</td></tr>'; return; }
+    body.innerHTML=list.map(s=>{ const qrImg=s.qrImage?`<a href="${esc(s.qrImage)}" target="_blank" rel="noopener"><img src="${s.qrImage}" alt="QR" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #ddd;"></a>`:'<span class="muted">—</span>'; const last=s.last?esc(String(s.last).replace('T',' ').slice(0,19)):'<span class="muted">—</span>'; const presence=s.last?'<span class="badge badge-ok">Registered</span>':'<span class="badge">No record</span>'; const sel=(s.selectedClassName||s.selectedTeacherName)?`<div class="muted small">${esc(s.selectedClassName||'—')} / ${esc(s.selectedTeacherName||'—')}</div>`:''; return `<tr><td data-label="Student"><div style="font-weight:600;">${esc(s.name)}</div><div class="muted small">@${esc(s.username)}</div>${sel}</td><td data-label="Bio">${esc(s.bio||'')||'<span class="muted">—</span>'}</td><td data-label="QR number">${esc(s.qr||'')||'<span class="muted">—</span>'}</td><td data-label="QR image">${qrImg}</td><td data-label="Presence">${presence}</td><td data-label="Last registered">${last}</td><td data-label="Actions" class="actions-cell"><button class="btn btn-secondary btn-sm" data-action="reset-student-pw" data-username="${esc(s.username)}">Reset PW</button> <button class="btn btn-danger btn-sm" data-action="delete-student" data-username="${esc(s.username)}">Delete</button></td></tr>`; }).join('');
+  }
+  function deleteStudentAccount(username){
+    username = normUser(username);
+    if(!username) return;
+    if(!confirm(`Delete student account @${username}? This removes local account data on this device.`)) return;
+    const list = loadStudentAccounts().filter(s => normUser(s.username) !== username);
+    saveStudentAccountsMapFromList(list);
+    renderAdminStudents();
+    showMessage('Student account deleted.', 'success');
+  }
+  function resetStudentPassword(username){
+    username = normUser(username);
+    if(!username) return;
+    const next = prompt(`New password for @${username} (min 4 chars):`, '');
+    if(next === null) return;
+    if(String(next).length < 4){ showMessage('Password must be at least 4 characters.', 'error'); return; }
+    const list = loadStudentAccounts();
+    const found = list.find(s => normUser(s.username) === username);
+    if(!found){ showMessage('Student not found.', 'error'); return; }
+    found.password = String(next);
+    saveStudentAccountsMapFromList(list);
+    renderAdminStudents();
+    showMessage(`Password reset for @${username}.`, 'success');
   }
   function showAdminPanel(which){ const sched=$('adminSchedulesPanel'); const studs=$('adminStudentsPanel'); const tabSched=$('adminTabSchedules'); const tabStud=$('adminTabStudents'); const showSched=which!=='students'; if(sched) sched.classList.toggle('hidden',!showSched); if(studs) studs.classList.toggle('hidden',showSched); if(tabSched){ tabSched.classList.toggle('active',showSched); tabSched.setAttribute('aria-selected',showSched?'true':'false'); } if(tabStud){ tabStud.classList.toggle('active',!showSched); tabStud.setAttribute('aria-selected',!showSched?'true':'false'); } if(!showSched) renderAdminStudents(); }
   function renderAdmin(){ refresh(); renderCatalogList(); renderClassSelect(); renderAdminTable(); }
+
+  function getApiBase(){ return String(localStorage.getItem('darsly_api_base') || (CFG.apiBase||'') || '').trim().replace(/\/$/,''); }
+  function getAdminKey(){ return String(localStorage.getItem('darsly_admin_key') || '').trim(); }
+  async function apiFetch(path, opts){
+    const base=getApiBase(); if(!base) throw new Error('No API configured');
+    const headers = Object.assign({'Content-Type':'application/json'}, (opts&&opts.headers)||{});
+    const res = await fetch(base+path, Object.assign({}, opts||{}, {headers}));
+    const data = await res.json().catch(()=>null);
+    if(!res.ok) throw new Error((data&&data.error)||('Request failed '+res.status));
+    return data;
+  }
+  async function loadSharedDb(){
+    const base=getApiBase(); if(!base) return null;
+    try { return await apiFetch('/db', {method:'GET', headers: getAdminKey()?{'x-admin-key':getAdminKey()}:{}}); }
+    catch(e){ console.warn('shared db load failed', e); return null; }
+  }
+  async function saveSharedDb(){
+    const base=getApiBase(); if(!base) return null;
+    const key=getAdminKey(); if(!key) { showMessage('Set Admin key to save shared DB.', 'error'); return null; }
+    refresh();
+    const db={ version:1, updatedAt:new Date().toISOString(), classCatalog, schedule, users: loadJson('darsly_shared_users_cache',[]) };
+    const out = await apiFetch('/db', {method:'PUT', headers:{'x-admin-key':key}, body:JSON.stringify(db)});
+    showMessage('Shared DB saved to GitHub.', 'success');
+    return out;
+  }
+  async function hydrateFromSharedDb(){
+    const db = await loadSharedDb();
+    if(!db) return false;
+    if(Array.isArray(db.classCatalog)) saveClassCatalog(db.classCatalog.map(c=>({id:String(c.id||uid('cls_')),name:String(c.name||'').trim()})).filter(c=>c.name));
+    if(Array.isArray(db.schedule)) saveSchedule(db.schedule.map(normalizeEntry).filter(Boolean));
+    if(Array.isArray(db.users)) saveJson('darsly_shared_users_cache', db.users);
+    refresh(); renderPublic(); if(isAdmin()) renderAdmin();
+    return true;
+  }
 
   function bind(){
     const navScheduleBtn=$('navScheduleBtn'); if(navScheduleBtn) navScheduleBtn.addEventListener('click', ()=>{ renderPublic(); showView('schedule'); });
@@ -291,9 +372,15 @@
     const tabStud=$('adminTabStudents'); if(tabStud) tabStud.addEventListener('click', ()=>showAdminPanel('students'));
     const refreshStudents=$('refreshStudentsBtn'); if(refreshStudents) refreshStudents.addEventListener('click', renderAdminStudents);
     const studentSearch=$('adminStudentSearch'); if(studentSearch) studentSearch.addEventListener('input', renderAdminStudents);
+    const studentsBody=$('adminStudentsPresenceBody'); if(studentsBody) studentsBody.addEventListener('click', (e)=>{ const btn=e.target.closest('button[data-action]'); if(!btn) return; const action=btn.getAttribute('data-action'); const username=btn.getAttribute('data-username')||''; if(action==='delete-student') deleteStudentAccount(username); if(action==='reset-student-pw') resetStudentPassword(username); });
     const exportBtn=$('exportDataBtn'); if(exportBtn) exportBtn.addEventListener('click', exportData);
     const importBtn=$('importDataBtn'); const importFile=$('importDataFile');
     if(importBtn && importFile){ importBtn.addEventListener('click', ()=>importFile.click()); importFile.addEventListener('change', ()=>{ if(importFile.files&&importFile.files[0]){ importDataFile(importFile.files[0]); importFile.value=''; } }); }
+    const apiBaseInput=$('apiBaseInput'); const apiAdminKeyInput=$('apiAdminKeyInput'); const saveApiBtn=$('saveApiSettingsBtn'); const syncBtn=$('syncSharedDbBtn'); const apiStatus=$('apiSettingsStatus');
+    if(apiBaseInput) apiBaseInput.value=getApiBase();
+    if(apiAdminKeyInput) apiAdminKeyInput.value=getAdminKey();
+    if(saveApiBtn) saveApiBtn.addEventListener('click', ()=>{ if(apiBaseInput) localStorage.setItem('darsly_api_base', apiBaseInput.value.trim().replace(/\/$/,'')); if(apiAdminKeyInput) localStorage.setItem('darsly_admin_key', apiAdminKeyInput.value.trim()); if(apiStatus) apiStatus.textContent='Saved.'; showMessage('API settings saved on this device.','success'); });
+    if(syncBtn) syncBtn.addEventListener('click', async ()=>{ try{ if(apiStatus) apiStatus.textContent='Syncing...'; await hydrateFromSharedDb(); if(apiStatus) apiStatus.textContent='Synced.'; showMessage('Shared DB synced.','success'); }catch(e){ if(apiStatus) apiStatus.textContent='Failed.'; showMessage(e.message||'Sync failed','error'); } });
   }
 
   async function loadSharedData(){

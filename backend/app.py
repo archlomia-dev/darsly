@@ -2,7 +2,7 @@ import os
 from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from .db import init_db
+from .db import init_db, UPLOADS_DIR
 
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
 
@@ -11,12 +11,20 @@ def create_app() -> Flask:
     app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
     app.config["JSON_SORT_KEYS"] = False
     app.config["SECRET_KEY"] = os.environ.get("DARSLY_SECRET_KEY", "dev-darsly-secret-change-me")
+    # 8 MB max upload (profile/QR images). APIs should still validate type/size.
+    app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("DARSLY_MAX_UPLOAD_BYTES", str(8 * 1024 * 1024)))
+    app.config["UPLOADS_DIR"] = UPLOADS_DIR
 
     init_db()
     _register_blueprints(app)
     _register_error_handlers(app)
+    _register_upload_routes(app)
     _register_frontend_routes(app)
     _register_cors(app)
+
+    @app.get("/api/health")
+    def health():
+        return jsonify({"ok": True, "service": "darsly"})
 
     return app
 
@@ -33,6 +41,9 @@ def _register_blueprints(app: Flask) -> None:
         ("enrollments", "enrollments_bp", "/api"),
         ("timetable", "timetable_bp", "/api"),
         ("announcements", "announcements_bp", "/api"),
+        ("students", "students_bp", "/api"),
+        ("schedule", "schedule_bp", "/api"),
+        ("presence", "presence_bp", "/api"),
         ("admin", "admin_bp", "/api/admin"),
     ]:
         try:
@@ -49,6 +60,8 @@ def _register_error_handlers(app: Flask) -> None:
     def handle_http_exception(err: HTTPException):
         # Preserve meaningful HTTP errors, but always return JSON {"error": "..."}.
         message = err.description or err.name or "Error"
+        if err.code == 404:
+            message = "Not found"
         return jsonify({"error": message}), err.code
 
     @app.errorhandler(Exception)
@@ -56,6 +69,21 @@ def _register_error_handlers(app: Flask) -> None:
         # Avoid leaking internals; log to console for dev.
         app.logger.exception("Unhandled error: %s", err)
         return jsonify({"error": "Internal server error"}), 500
+
+
+def _register_upload_routes(app: Flask) -> None:
+    @app.get("/uploads/<path:filename>")
+    def uploaded_file(filename: str):
+        # Serve uploaded images/files (profile pics, QR images).
+        safe_root = app.config["UPLOADS_DIR"]
+        full = os.path.normpath(os.path.join(safe_root, filename))
+        if not full.startswith(os.path.normpath(safe_root)):
+            return jsonify({"error": "Not found"}), 404
+        if not os.path.isfile(full):
+            return jsonify({"error": "Not found"}), 404
+        rel_dir = os.path.dirname(filename)
+        directory = os.path.join(safe_root, rel_dir) if rel_dir else safe_root
+        return send_from_directory(directory, os.path.basename(filename))
 
 
 def _register_frontend_routes(app: Flask) -> None:
@@ -68,8 +96,8 @@ def _register_frontend_routes(app: Flask) -> None:
 
     @app.get("/<path:path>")
     def static_or_spa(path: str):
-        # Don't intercept API paths (they should have been handled above).
-        if path.startswith("api/"):
+        # Don't intercept API or upload paths (they should have been handled above).
+        if path.startswith("api/") or path.startswith("uploads/"):
             return jsonify({"error": "Not found"}), 404
 
         full = os.path.join(app.static_folder, path)
@@ -118,6 +146,6 @@ app = create_app()
 
 if __name__ == "__main__":
     host = os.environ.get("HOST", "127.0.0.1")
-    port = int(os.environ.get("PORT", "5000"))
+    port = int(os.environ.get("PORT", "8000"))
     debug = os.environ.get("FLASK_DEBUG", "1") == "1"
     app.run(host=host, port=port, debug=debug)

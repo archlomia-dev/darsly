@@ -210,8 +210,178 @@ def delete_subject(subject_id: int):
 
 
 # -----------------------
-# Teachers
+# Teachers (+ weekly schedule)
 # -----------------------
+
+DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+DAY_ALIASES = {
+    "sun": "Sun", "sunday": "Sun",
+    "mon": "Mon", "monday": "Mon",
+    "tue": "Tue", "tuesday": "Tue",
+    "wed": "Wed", "wednesday": "Wed",
+    "thu": "Thu", "thursday": "Thu",
+    "fri": "Fri", "friday": "Fri",
+    "sat": "Sat", "saturday": "Sat",
+}
+
+
+def _ensure_schedule_tables(conn):
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS teacher_schedules (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+          day_of_week TEXT NOT NULL CHECK(day_of_week IN ('Sun','Mon','Tue','Wed','Thu','Fri','Sat')),
+          start_time TEXT NOT NULL DEFAULT '',
+          end_time TEXT NOT NULL DEFAULT '',
+          is_off INTEGER NOT NULL DEFAULT 0,
+          UNIQUE(teacher_id, day_of_week)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS student_teacher_selections (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          teacher_id INTEGER NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+          created_at TEXT NOT NULL,
+          UNIQUE(student_id, teacher_id)
+        )
+        """
+    )
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(teachers)").fetchall()]
+    if "notes" not in cols:
+        try:
+            conn.execute("ALTER TABLE teachers ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        except Exception:
+            pass
+    conn.commit()
+
+
+def _normalize_day(raw):
+    if not isinstance(raw, str):
+        return None
+    key = raw.strip().lower()
+    if key in DAY_ALIASES:
+        return DAY_ALIASES[key]
+    key3 = key[:3]
+    return DAY_ALIASES.get(key3)
+
+
+def _empty_schedule():
+    return {d: {"start": "", "end": "", "off": False} for d in DAYS}
+
+
+def _parse_schedule_payload(raw):
+    """Accepts {Sun:{start,end,off},...} or [{day,start,end,off}]. Returns (schedule_dict, error)."""
+    if raw is None:
+        return None, None
+    sched = _empty_schedule()
+
+    items = []
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            day = _normalize_day(k)
+            if not day or not isinstance(v, dict):
+                continue
+            items.append((day, v))
+    elif isinstance(raw, list):
+        for v in raw:
+            if not isinstance(v, dict):
+                continue
+            day = _normalize_day(v.get("day") or v.get("day_of_week") or "")
+            if not day:
+                continue
+            items.append((day, v))
+    else:
+        return None, "schedule must be an object or array"
+
+    for day, v in items:
+        off = bool(v.get("off") or v.get("day_off") or v.get("closed"))
+        start = (v.get("start") or v.get("start_time") or v.get("from") or "").strip()
+        end = (v.get("end") or v.get("end_time") or v.get("to") or "").strip()
+
+        if start:
+            if not TIME_RE.match(start):
+                return None, f"Invalid start time for {day} (use HH:MM)"
+        if end:
+            if not TIME_RE.match(end):
+                return None, f"Invalid end time for {day} (use HH:MM)"
+
+        # If both times provided, treat as working day even if off flag was sent.
+        if start and end:
+            if _time_to_minutes(end) <= _time_to_minutes(start):
+                return None, f"End time must be after start time for {day}"
+            off = False
+        elif start or end:
+            # one side missing
+            return None, f"Both start and end time are required for {day} (or mark day off)"
+        else:
+            # no times: keep off as provided (default False means day off/unscheduled; we normalize to off False but empty)
+            # For clarity in UI we store off flag; empty+off means not working.
+            if off:
+                start, end = "", ""
+            else:
+                # empty with no off -> treat as off (no working hours)
+                off = True
+                start, end = "", ""
+
+        sched[day] = {"start": start, "end": end, "off": bool(off)}
+
+    return sched, None
+
+
+def _upsert_teacher_schedule(conn, teacher_id: int, schedule: dict):
+    for day in DAYS:
+        slot = schedule.get(day) or {"start": "", "end": "", "off": True}
+        start = (slot.get("start") or "").strip()
+        end = (slot.get("end") or "").strip()
+        off = 1 if slot.get("off") else 0
+        if not start or not end:
+            start, end, off = "", "", 1
+        conn.execute(
+            """
+            INSERT INTO teacher_schedules (teacher_id, day_of_week, start_time, end_time, is_off)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(teacher_id, day_of_week) DO UPDATE SET
+              start_time=excluded.start_time,
+              end_time=excluded.end_time,
+              is_off=excluded.is_off
+            """,
+            (teacher_id, day, start, end, off),
+        )
+
+
+def _fetch_schedule(conn, teacher_id: int):
+    rows = conn.execute(
+        "SELECT day_of_week, start_time, end_time, is_off FROM teacher_schedules WHERE teacher_id = ?",
+        (teacher_id,),
+    ).fetchall()
+    sched = _empty_schedule()
+    for r in rows:
+        d = r["day_of_week"]
+        if d in sched:
+            sched[d] = {"start": r["start_time"] or "", "end": r["end_time"] or "", "off": bool(r["is_off"])}
+    return sched
+
+
+def _serialize_teacher(conn, row):
+    d = row_to_dict(row)
+    # normalize notes/bio
+    notes = d.get("notes") if d.get("notes") is not None else d.get("bio", "")
+    d["notes"] = notes or ""
+    d["bio"] = d.get("bio") or notes or ""
+    d["schedule"] = _fetch_schedule(conn, d["id"])
+    return d
+
+
+def _get_teacher_full(conn, teacher_id: int):
+    return conn.execute(
+        "SELECT id, name, bio, COALESCE(notes, bio, '') AS notes, created_at FROM teachers WHERE id = ?",
+        (teacher_id,),
+    ).fetchone()
+
 
 @admin_bp.post("/teachers")
 @admin_required
@@ -221,26 +391,57 @@ def create_teacher():
         return _bad_request("Invalid JSON body")
 
     name = (data.get("name") or "").strip()
-    bio = (data.get("bio") or "").strip()
+    # accept notes (new) or bio (legacy)
+    notes = (data.get("notes") if "notes" in data else data.get("bio"))
+    notes = (notes or "").strip()
+    bio = (data.get("bio") or notes).strip()
+
     if not name:
         return _bad_request("Name is required")
     if len(name) > 120:
         return _bad_request("Name is too long")
-    if len(bio) > 2000:
-        return _bad_request("Bio is too long")
+    if len(notes) > 2000:
+        return _bad_request("Notes are too long")
+
+    schedule, sched_err = _parse_schedule_payload(data.get("schedule"))
+    if sched_err:
+        return _bad_request(sched_err)
 
     conn = get_db()
     try:
+        _ensure_schedule_tables(conn)
         now = utc_now()
         cur = conn.execute(
-            "INSERT INTO teachers (name, bio, created_at) VALUES (?, ?, ?)",
-            (name, bio, now),
+            "INSERT INTO teachers (name, bio, notes, created_at) VALUES (?, ?, ?, ?)",
+            (name, bio, notes, now),
         )
+        teacher_id = cur.lastrowid
+        if schedule is not None:
+            _upsert_teacher_schedule(conn, teacher_id, schedule)
+        else:
+            # default: all days off/unscheduled
+            _upsert_teacher_schedule(conn, teacher_id, _empty_schedule())
         conn.commit()
-        row = _get_teacher(conn, cur.lastrowid)
+        row = _get_teacher_full(conn, teacher_id)
+        teacher = _serialize_teacher(conn, row)
     finally:
         conn.close()
-    return jsonify({"teacher": row_to_dict(row)}), 201
+    return jsonify({"teacher": teacher}), 201
+
+
+@admin_bp.get("/teachers")
+@admin_required
+def admin_list_teachers():
+    conn = get_db()
+    try:
+        _ensure_schedule_tables(conn)
+        rows = conn.execute(
+            "SELECT id, name, bio, COALESCE(notes, bio, '') AS notes, created_at FROM teachers ORDER BY name COLLATE NOCASE ASC, id ASC"
+        ).fetchall()
+        teachers = [_serialize_teacher(conn, r) for r in rows]
+    finally:
+        conn.close()
+    return jsonify({"teachers": teachers})
 
 
 @admin_bp.put("/teachers/<int:teacher_id>")
@@ -252,29 +453,43 @@ def update_teacher(teacher_id: int):
 
     conn = get_db()
     try:
-        existing = _get_teacher(conn, teacher_id)
+        _ensure_schedule_tables(conn)
+        existing = _get_teacher_full(conn, teacher_id)
         if not existing:
             return _not_found("Teacher not found")
 
         name = existing["name"] if "name" not in data else (data.get("name") or "").strip()
-        bio = existing["bio"] if "bio" not in data else (data.get("bio") or "").strip()
+        if "notes" in data:
+            notes = (data.get("notes") or "").strip()
+        elif "bio" in data:
+            notes = (data.get("bio") or "").strip()
+        else:
+            notes = (existing["notes"] or existing["bio"] or "").strip()
+        bio = (data.get("bio") or notes).strip() if ("bio" in data or "notes" in data) else (existing["bio"] or notes)
 
         if not name:
             return _bad_request("Name is required")
         if len(name) > 120:
             return _bad_request("Name is too long")
-        if len(bio) > 2000:
-            return _bad_request("Bio is too long")
+        if len(notes) > 2000:
+            return _bad_request("Notes are too long")
+
+        schedule, sched_err = _parse_schedule_payload(data.get("schedule")) if "schedule" in data else (None, None)
+        if sched_err:
+            return _bad_request(sched_err)
 
         conn.execute(
-            "UPDATE teachers SET name = ?, bio = ? WHERE id = ?",
-            (name, bio, teacher_id),
+            "UPDATE teachers SET name = ?, bio = ?, notes = ? WHERE id = ?",
+            (name, bio, notes, teacher_id),
         )
+        if schedule is not None:
+            _upsert_teacher_schedule(conn, teacher_id, schedule)
         conn.commit()
-        row = _get_teacher(conn, teacher_id)
+        row = _get_teacher_full(conn, teacher_id)
+        teacher = _serialize_teacher(conn, row)
     finally:
         conn.close()
-    return jsonify({"teacher": row_to_dict(row)})
+    return jsonify({"teacher": teacher})
 
 
 @admin_bp.delete("/teachers/<int:teacher_id>")
@@ -282,9 +497,12 @@ def update_teacher(teacher_id: int):
 def delete_teacher(teacher_id: int):
     conn = get_db()
     try:
-        existing = _get_teacher(conn, teacher_id)
+        _ensure_schedule_tables(conn)
+        existing = _get_teacher_full(conn, teacher_id)
         if not existing:
             return _not_found("Teacher not found")
+        conn.execute("DELETE FROM teacher_schedules WHERE teacher_id = ?", (teacher_id,))
+        conn.execute("DELETE FROM student_teacher_selections WHERE teacher_id = ?", (teacher_id,))
         conn.execute("DELETE FROM teachers WHERE id = ?", (teacher_id,))
         conn.commit()
     finally:

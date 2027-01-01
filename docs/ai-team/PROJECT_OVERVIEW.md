@@ -1,47 +1,34 @@
-# DARSLY v0.1 — Project Overview
+# DARSLY — Project Overview (Current)
 
 ## What DARSLY is
-DARSLY is an educational scheduling platform for tutoring and support centres in Algeria. It lets students register for classes and automatically receive a personal timetable containing only the classes they are enrolled in.
+DARSLY is a simple static website for a tutoring/support centre to publish **teacher names** and their **weekly working schedule**.
 
-This first version is a **functional prototype**, not an officially authorized platform for a real support centre.
+This version is a **static prototype** (no backend, no accounts, no real database).
 
 ## Core users
-- **Student**: browses classes, requests enrollment, sees personal timetable and announcements.
-- **Admin**: manages teachers/subjects/classes, approves/rejects enrollments, publishes announcements.
+- **Public visitor:** views teacher weekly schedule.
+- **Admin (local gate):** adds/edits/deletes teachers and sets day/time schedule (password gate from `frontend/config.js`).
 
-## MVP features (v0.1)
+## MVP features (current)
+- Public weekly schedule table (Sun–Sat) with clock times and day-off/empty states.
+- Search/filter teachers.
+- Admin: add/edit/delete teacher, per-day start/end time inputs, Day off toggle, validation.
+- Local persistence in browser `localStorage` (no fake seed data).
+- GitHub Pages compatible static deploy.
 
-### Student
-- Create account and log in.
-- Browse available subjects, teachers, and classes.
-- Request registration for a class.
-- View personal timetable (only enrolled/approved classes).
-- Receive updates when a class changes (visible notification/in-app update marker).
-- View announcements.
-
-### Admin
-- Log in as admin.
-- Add, edit, and remove teachers, subjects, and classes.
-- Assign teachers to classes.
-- Set classroom, day, and time.
-- Approve or reject student registration requests.
-- View enrolled students per class.
-- Edit or cancel classes.
-- Publish announcements.
-
-## Critical rule
-When an admin changes a class schedule, every enrolled student's timetable must update automatically. Students must never be able to modify official class information.
+## Out of scope (current static version)
+- Student registration/login, enrollment requests, approvals.
+- Real backend/API/database, notifications, announcements.
+- Multi-device shared data or real security.
 
 ## Shared project
 - One shared application: `/home/arch/darsly`
-- Frontend: HTML/CSS/JavaScript (responsive PWA-friendly)
-- Backend: Python Flask + SQLite (REST API)
-- No separate disconnected apps.
+- Source of truth: `frontend/` (static HTML/CSS/JS)
+- Deploy copy: `docs_site/` (kept in sync)
+- Legacy unused prototype: `backend/` + `database/` (Flask/SQLite)
 
-## Definition of done (v0.1)
-- App runs locally with one command.
-- Student can register/login, browse, request enrollment, see personal timetable, see announcements/updates.
-- Admin can manage catalogue, approve/reject requests, see enrolled students, publish announcements.
-- Schedule change propagates to enrolled students' timetable and creates an update/notification.
-- Basic auth/security: hashed passwords, session/token auth, admin-only protection.
-- Tested end-to-end.
+## Definition of done (current)
+- `./run.sh` serves the static site locally.
+- Public can view weekly schedule; admin can manage teachers locally.
+- No backend/tunnel/API dependencies; no fake demo data.
+- `python3 tests/smoke_static.py` passes.

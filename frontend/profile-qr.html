@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2f6f62">
+  <title>DARSLY | My QR Card</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .wrap { max-width: 820px; margin: 0 auto; padding: 1rem; }
+    .card { background:#fff; border:1px solid var(--border,#d9d9d4); border-radius:10px; padding:1rem; margin-bottom:1rem; }
+    .row { display:flex; gap:.75rem; flex-wrap:wrap; align-items:end; }
+    .row .field { flex:1 1 220px; }
+    .stack { display:flex; flex-direction:column; gap:.75rem; }
+    .status { padding:.75rem 1rem; border-radius:6px; margin-top:.75rem; font-size:.95rem; display:none; }
+    .status.ok { display:block; background:#eef6f3; color:#235a4f; border:1px solid #d6e7e2; }
+    .status.err { display:block; background:#fbf2f2; color:#8f2f2f; border:1px solid #ecdcdc; }
+    .status.info { display:block; background:#f0f6f9; color:#355d74; border:1px solid #d7e6ee; }
+    .muted { color: var(--text-muted,#5f6c76); }
+    .small { font-size:.85rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .qr-card { display:flex; gap:1rem; flex-wrap:wrap; align-items:flex-start; }
+    .qr-card-main { flex:1 1 260px; }
+    .qr-number-big { font-size:1.4rem; font-weight:700; letter-spacing:.02em; padding:.75rem 1rem; background:#f7f7f5; border:1px dashed #cfd8d5; border-radius:8px; display:inline-block; margin-top:.35rem; word-break:break-word; }
+    .avatar { width:96px; height:96px; border-radius:50%; object-fit:cover; border:1px solid var(--border-light,#e6e6e2); background:#f3f3f0; }
+    .qr-image { max-width:260px; width:100%; border-radius:8px; border:1px solid var(--border-light,#e6e6e2); background:#fafaf8; }
+    .preview-block { display:flex; flex-direction:column; gap:.35rem; }
+    .actions { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-top:.75rem; }
+    .top-links { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+    .hidden { display:none !important; }
+    @media (max-width:700px){ .row{ flex-direction:column; align-items:stretch; } .qr-number-big{ font-size:1.15rem; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">D</div>
+        <div>
+          <div class="brand-name">DARSLY</div>
+          <div class="brand-tag">My profile & QR</div>
+        </div>
+      </div>
+      <div class="topbar-right top-links">
+        <a class="btn btn-ghost" href="./index.html">Home</a>
+        <a class="btn btn-ghost" href="./presence.html">Presence</a>
+        <span id="userBadge" class="muted small">Not signed in</span>
+      </div>
+    </header>
+
+    <main class="page wrap">
+      <div class="page-header">
+        <p class="eyebrow">Student profile</p>
+        <h1>My QR card</h1>
+        <p class="muted">Set your QR number and upload your QR image. Show this card to register presence in real life.</p>
+      </div>
+
+      <section class="card" id="loginCard">
+        <h2 style="margin-bottom:.75rem;font-size:1.05rem;">Sign in</h2>
+        <div class="row">
+          <label class="field">
+            <span>Email</span>
+            <input id="emailInput" class="input" type="email" autocomplete="username" placeholder="student email">
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="passwordInput" class="input" type="password" autocomplete="current-password" placeholder="password">
+          </label>
+          <button id="loginBtn" class="btn btn-primary" type="button">Sign in</button>
+        </div>
+        <div id="loginStatus" class="status"></div>
+        <p class="muted small" style="margin-top:.75rem;">Use your student account. (Registration is handled in the main app.)</p>
+      </section>
+
+      <section class="card">
+        <div class="panel-header" style="margin-bottom:.75rem;">
+          <div>
+            <h2 style="font-size:1.05rem;">Your presence QR card</h2>
+            <p class="muted small">This is what you show for real-life presence registration.</p>
+          </div>
+          <button id="refreshBtn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="qrCard" class="muted">Sign in to load your profile.</div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-bottom:.75rem;font-size:1.05rem;">Update profile</h2>
+        <div class="stack">
+          <label class="field">
+            <span>Name</span>
+            <input id="nameInput" class="input" type="text" placeholder="Your name">
+          </label>
+          <label class="field">
+            <span>Bio</span>
+            <textarea id="bioInput" class="input" rows="3" placeholder="A short bio (optional)" style="min-height:84px;resize:vertical;"></textarea>
+          </label>
+          <label class="field">
+            <span>QR number (manual)</span>
+            <input id="qrNumberInput" class="input mono" type="text" placeholder="Type your QR number">
+          </label>
+          <div class="actions">
+            <button id="saveProfileBtn" class="btn btn-primary" type="button">Save profile</button>
+          </div>
+          <div id="profileStatus" class="status"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-bottom:.75rem;font-size:1.05rem;">Upload images</h2>
+        <div class="stack">
+          <div class="row">
+            <label class="field">
+              <span>Profile picture</span>
+              <input id="profilePicInput" class="input" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+            <button id="uploadProfilePicBtn" class="btn btn-secondary" type="button">Upload profile picture</button>
+          </div>
+          <div class="row">
+            <label class="field">
+              <span>QR image (upload your QR picture)</span>
+              <input id="qrImageInput" class="input" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+            <button id="uploadQrImageBtn" class="btn btn-secondary" type="button">Upload QR image</button>
+          </div>
+          <p class="muted small">Your QR image is stored on your profile so you can access it anytime to register presence.</p>
+          <div id="uploadStatus" class="status"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>DARSLY</span>
+      <span class="muted"> &middot; Student QR card &middot; Mobile friendly</span>
+    </footer>
+  </div>
+
+  <script src="./config.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      var CFG = window.DARSLY_CONFIG || {};
+      var TOKEN_KEY = 'darsly_auth_token';
+      var USER_KEY = 'darsly_auth_user';
+      var API_BASE = (CFG.apiBase || localStorage.getItem('darsly_api_base') || '').replace(/\/$/, '');
+
+      function $(id) { return document.getElementById(id); }
+      function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+      function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+      function getUser() { try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch (e) { return null; } }
+      function setUser(u) { try { if (u) localStorage.setItem(USER_KEY, JSON.stringify(u)); else localStorage.removeItem(USER_KEY); } catch (e) {} }
+      function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+      function showStatus(id, msg, kind) {
+        var el = $(id); if (!el) return;
+        el.textContent = msg || '';
+        el.className = 'status ' + (msg ? (kind || 'info') : '');
+        el.style.display = msg ? 'block' : 'none';
+      }
+
+      function api(path, opts) {
+        opts = opts || {};
+        var headers = Object.assign({}, opts.headers || {});
+        var token = getToken();
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        if (!(opts.body instanceof FormData)) {
+          headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+        }
+        return fetch(API_BASE + path, Object.assign({}, opts, { headers: headers })).then(async function (res) {
+          var data = null;
+          try { data = await res.json(); } catch (e) { data = null; }
+          if (!res.ok) {
+            var err = (data && data.error) ? data.error : ('Request failed (' + res.status + ')');
+            var e = new Error(err); e.status = res.status; e.data = data; throw e;
+          }
+          return data;
+        });
+      }
+
+      function updateBadge() {
+        var user = getUser();
+        $('userBadge').textContent = user ? ((user.name || user.email || 'user') + (user.role ? ' (' + user.role + ')' : '')) : 'Not signed in';
+      }
+
+      function renderCard(user) {
+        var el = $('qrCard');
+        if (!user) { el.innerHTML = '<span class="muted">Sign in to load your profile.</span>'; return; }
+        var profileImg = user.profile_picture ? '<img class="avatar" src="' + esc(user.profile_picture) + '" alt="Profile picture">' : '<div class="avatar" style="display:flex;align-items:center;justify-content:center;color:#6b7280;font-weight:700;">' + esc((user.name||'S').trim().charAt(0).toUpperCase()) + '</div>';
+        var qrImg = user.qr_image ? '<div class="preview-block"><div class="muted small">QR image</div><img class="qr-image" src="' + esc(user.qr_image) + '" alt="QR image"></div>' : '<div class="preview-block"><div class="muted small">QR image</div><div class="muted small">No QR image uploaded yet.</div></div>';
+        var qrNum = user.qr_number ? '<div class="qr-number-big mono">' + esc(user.qr_number) + '</div>' : '<div class="muted" style="margin-top:.35rem;">No QR number set yet.</div>';
+        el.innerHTML = ''
+          + '<div class="qr-card">'
+          +   '<div>' + profileImg + '</div>'
+          +   '<div class="qr-card-main">'
+          +     '<div><strong style="font-size:1.1rem;">' + esc(user.name || 'Student') + '</strong></div>'
+          +     '<div class="muted small">' + esc(user.email || '') + '</div>'
+          +     (user.bio ? '<div style="margin-top:.5rem;">' + esc(user.bio) + '</div>' : '<div class="muted small" style="margin-top:.5rem;">No bio yet.</div>')
+          +     '<div style="margin-top:.9rem;"><div class="muted small">QR number (show this for presence)</div>' + qrNum + '</div>'
+          +   '</div>'
+          +   qrImg
+          + '</div>';
+      }
+
+      function fillForm(user) {
+        if (!user) return;
+        $('nameInput').value = user.name || '';
+        $('bioInput').value = user.bio || '';
+        $('qrNumberInput').value = user.qr_number || '';
+      }
+
+      async function loadMe() {
+        try {
+          var data = await api('/api/me', { method: 'GET' });
+          var user = data.user || data;
+          setUser(user);
+          updateBadge();
+          renderCard(user);
+          fillForm(user);
+          return user;
+        } catch (e) {
+          showStatus('loginStatus', e.message || 'Could not load profile.', 'err');
+          return null;
+        }
+      }
+
+      async function login() {
+        var email = ($('emailInput').value || '').trim();
+        var password = ($('passwordInput').value || '');
+        if (!email || !password) { showStatus('loginStatus', 'Email and password are required.', 'err'); return; }
+        showStatus('loginStatus', 'Signing in...', 'info');
+        try {
+          var data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: email, password: password }) });
+          setToken(data.token);
+          setUser(data.user);
+          updateBadge();
+          showStatus('loginStatus', 'Signed in.', 'ok');
+          await loadMe();
+        } catch (e) {
+          showStatus('loginStatus', e.message || 'Login failed.', 'err');
+        }
+      }
+
+      async function saveProfile() {
+        showStatus('profileStatus', 'Saving...', 'info');
+        try {
+          var payload = {
+            name: ($('nameInput').value || '').trim(),
+            bio: ($('bioInput').value || '').trim(),
+            qr_number: ($('qrNumberInput').value || '').trim()
+          };
+          var data = await api('/api/me', { method: 'PUT', body: JSON.stringify(payload) });
+          var user = data.user || data;
+          setUser(user);
+          updateBadge();
+          renderCard(user);
+          fillForm(user);
+          showStatus('profileStatus', 'Profile saved. Your QR number is ready for presence registration.', 'ok');
+        } catch (e) {
+          showStatus('profileStatus', e.message || 'Save failed.', 'err');
+        }
+      }
+
+      async function uploadImage(inputId, endpoint, statusId) {
+        var input = $(inputId);
+        var file = input && input.files && input.files[0];
+        if (!file) { showStatus(statusId, 'Choose an image file first.', 'err'); return; }
+        showStatus(statusId, 'Uploading...', 'info');
+        try {
+          var fd = new FormData();
+          // backend accepts field name profile_picture or qr_image; also be flexible
+          var field = inputId === 'qrImageInput' ? 'qr_image' : 'profile_picture';
+          fd.append(field, file);
+          var data = await api(endpoint, { method: 'POST', body: fd });
+          var user = data.user || data;
+          setUser(user);
+          updateBadge();
+          renderCard(user);
+          fillForm(user);
+          input.value = '';
+          showStatus(statusId, 'Upload saved. You can access this image from your profile.', 'ok');
+        } catch (e) {
+          showStatus(statusId, e.message || 'Upload failed.', 'err');
+        }
+      }
+
+      $('loginBtn').addEventListener('click', login);
+      $('saveProfileBtn').addEventListener('click', saveProfile);
+      $('uploadProfilePicBtn').addEventListener('click', function () { uploadImage('profilePicInput', '/api/me/profile-picture', 'uploadStatus'); });
+      $('uploadQrImageBtn').addEventListener('click', function () { uploadImage('qrImageInput', '/api/me/qr-image', 'uploadStatus'); });
+      $('refreshBtn').addEventListener('click', loadMe);
+
+      updateBadge();
+      if (getToken()) { loadMe(); }
+      else { renderCard(null); }
+    })();
+  </script>
+</body>
+</html>

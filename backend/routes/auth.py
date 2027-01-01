@@ -8,6 +8,17 @@ from ..db import get_db, row_to_dict, utc_now
 auth_bp = Blueprint("auth", __name__)
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+USER_PUBLIC_COLUMNS = "id, name, email, role, bio, profile_picture, qr_number, qr_image, created_at"
+USER_PUBLIC_COLUMNS_FALLBACK = "id, name, email, role, created_at"
+
+
+def _public_user(row):
+    user = row_to_dict(row)
+    if not user:
+        return None
+    for k in ("bio", "profile_picture", "qr_number", "qr_image"):
+        user.setdefault(k, "")
+    return user
 
 
 def _normalize_email(email: str) -> str:
@@ -36,6 +47,19 @@ def _validate_register_payload(data):
     return None
 
 
+def _select_user_public(conn, user_id: int):
+    try:
+        return conn.execute(
+            f"SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    except Exception:
+        return conn.execute(
+            f"SELECT {USER_PUBLIC_COLUMNS_FALLBACK} FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+
+
 @auth_bp.post("/register")
 def register():
     data = request.get_json(silent=True)
@@ -54,23 +78,43 @@ def register():
             return jsonify({"error": "Email already registered"}), 409
 
         now = utc_now()
-        cur = conn.execute(
-            """
-            INSERT INTO users (name, email, password_hash, role, created_at)
-            VALUES (?, ?, ?, 'student', ?)
-            """,
-            (name, email, hash_password(password), now),
-        )
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, email, password_hash, role, bio, profile_picture, qr_number, qr_image, created_at)
+                VALUES (?, ?, ?, 'student', '', '', '', '', ?)
+                """,
+                (name, email, hash_password(password), now),
+            )
+        except Exception:
+            cur = conn.execute(
+                """
+                INSERT INTO users (name, email, password_hash, role, created_at)
+                VALUES (?, ?, ?, 'student', ?)
+                """,
+                (name, email, hash_password(password), now),
+            )
         conn.commit()
         user_id = cur.lastrowid
-        row = conn.execute(
-            "SELECT id, name, email, role, created_at FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
+
+        # Ensure student_profiles row exists if table is present
+        try:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO student_profiles (user_id, bio, qr_number, profile_image_path, qr_image_path, updated_at)
+                VALUES (?, '', '', '', '', ?)
+                """,
+                (user_id, now),
+            )
+            conn.commit()
+        except Exception:
+            pass
+
+        row = _select_user_public(conn, user_id)
     finally:
         conn.close()
 
-    user = row_to_dict(row)
+    user = _public_user(row)
     token = generate_token(user["id"])
     return jsonify({"token": token, "user": user}), 201
 
@@ -89,23 +133,23 @@ def login():
 
     conn = get_db()
     try:
-        row = conn.execute(
-            "SELECT id, name, email, role, created_at, password_hash FROM users WHERE email = ?",
-            (email,),
-        ).fetchone()
+        try:
+            row = conn.execute(
+                f"SELECT {USER_PUBLIC_COLUMNS}, password_hash FROM users WHERE email = ?",
+                (email,),
+            ).fetchone()
+        except Exception:
+            row = conn.execute(
+                f"SELECT {USER_PUBLIC_COLUMNS_FALLBACK}, password_hash FROM users WHERE email = ?",
+                (email,),
+            ).fetchone()
     finally:
         conn.close()
 
     if not row or not verify_password(row["password_hash"], password):
         return jsonify({"error": "Invalid email or password"}), 401
 
-    user = {
-        "id": row["id"],
-        "name": row["name"],
-        "email": row["email"],
-        "role": row["role"],
-        "created_at": row["created_at"],
-    }
+    user = _public_user(row)
     token = generate_token(user["id"])
     return jsonify({"token": token, "user": user})
 

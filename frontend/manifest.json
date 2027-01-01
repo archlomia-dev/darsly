@@ -1,8 +1,10 @@
 {
-  "name": "DARSLY Teacher Schedule",
+  "id": "./",
+  "name": "DARSLY",
   "short_name": "DARSLY",
-  "description": "Simple teacher schedule. Admin adds teachers and working times.",
+  "description": "DARSLY - schedules, student profiles, and presence.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#f7f7f5",
   "theme_color": "#2f6f62",

@@ -22,7 +22,7 @@ python3 -m http.server 8080 --directory docs_site
 cd /home/arch/darsly
 python3 tests/smoke_static.py
 ```
-Checks: required files exist, no API/tunnel references, no fake seed names, expected HTML structure, and `node --check` on `app.js`.
+Checks: required files exist (frontend + docs_site), no API/tunnel references, no fake seed names, expected HTML structure, `node --check` on both app.js files, and frontend/docs_site parity (no orphan store.js).
 
 ## Manual checklist
 - Open site: shows "Teachers and working time" and empty state ("No teachers added yet.") on fresh browser storage.
@@ -34,7 +34,18 @@ Checks: required files exist, no API/tunnel references, no fake seed names, expe
 - Refresh page: data persists (localStorage). Logout clears admin session only.
 - Works on GitHub Pages (relative paths, no backend).
 
-## Latest QA run (AGENT_08, 2027-01-01, static reset)
+## Latest QA run (AGENT_08, 2027-01-01, weekly schedule QA)
+
+- Task: `tsk_2d962e5440bb` (QA weekly schedule on GitHub Pages).
+- `python3 tests/smoke_static.py` -> **PASS (34 passed, 0 failed)** after updating checks for weekly schedule UI.
+- `node --check frontend/app.js` -> PASS.
+- Verified no backend/tunnel/API references in frontend static files; no fake seed names.
+- Fixed: fake placeholder names reintroduced in weekly-schedule `index.html` (`Ahmed Benali`, `Math teacher`) -> replaced with neutral placeholders in `frontend/` and `docs_site/`.
+- Synced `docs_site/` to match `frontend/` (app.js/styles.css/index.html had drift).
+- Code review: weekly schedule supports per-day start/end time inputs + Day off checkbox, validation (both times required / end after start), add/edit/delete, localStorage persistence, backward-compatible normalization for old `working_time` data.
+- Static local serve sanity: core assets return 200.
+
+## Previous QA run (AGENT_08, 2027-01-01, static reset)
 
 ### Changes/fixes made by QA
 - Replaced old API-based `frontend/app.js` with static localStorage implementation matching new `frontend/index.html` (no `/api`, no tunnel, no registration/enrollment/notifications flows).

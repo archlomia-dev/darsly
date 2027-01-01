@@ -13,26 +13,34 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND = os.path.join(ROOT, "frontend")
+DOCS_SITE = os.path.join(ROOT, "docs_site")
 
 REQUIRED = [
     "frontend/index.html",
     "frontend/styles.css",
     "frontend/app.js",
+    "frontend/student.css",
+    "frontend/student.js",
     "frontend/config.js",
     "frontend/manifest.json",
     "frontend/sw.js",
     "frontend/assets/icon.svg",
+    "docs_site/index.html",
+    "docs_site/styles.css",
+    "docs_site/app.js",
+    "docs_site/student.css",
+    "docs_site/student.js",
+    "docs_site/config.js",
+    "docs_site/manifest.json",
+    "docs_site/sw.js",
+    "docs_site/assets/icon.svg",
 ]
 
+# Tunnel leftovers are forbidden. API paths are now allowed because the project
+# moved to a Flask+SQLite backend for student accounts/profiles/selection.
 FORBIDDEN = [
     "trycloudflare.com",
     "DARSLY_API_BASE",
-    "/api/auth",
-    "/api/enrollments",
-    "/api/notifications",
-    "/api/timetable",
-    "fetch('/api",
-    'fetch("/api',
 ]
 
 FAKE_NAMES = [
@@ -72,20 +80,46 @@ def main() -> int:
 
     html = readp(os.path.join(FRONTEND, "index.html"))
     for needle, label in [
-        ("Teachers and working time", "public heading"),
+        ("Teacher weekly schedule", "public heading"),
         ('id="publicTeachersBody"', "public table body"),
         ('id="adminLoginForm"', "admin login form"),
         ('id="teacherForm"', "teacher form"),
         ('id="adminTeachersBody"', "admin table body"),
         ('./config.js', "config.js reference"),
         ('./app.js', "app.js reference"),
+        ("Sunday", "day column Sunday"),
+        ("Monday", "day column Monday"),
+        ("type=\"time\"", "time input"),
+        ("Day off", "day off control"),
     ]:
         if needle in html:
             ok(f"index.html has {label}")
         else:
             bad(f"index.html has {label}", f"missing: {needle}")
 
-    for needle in ["Create student account", "My timetable", "My enrollments", "Notifications", "/api/"]:
+    # New requirements: student login/profile/selection/timetable are required.
+    for needle, label in [
+        ("Student sign in", "student login view"),
+        ("Create student account", "student register view"),
+        ("My personal timetable", "student personal timetable"),
+        ("Choose your teachers", "student teacher selection"),
+        ("My profile", "student profile"),
+        ("student qr number", "student QR number field"),
+        ("qr_image", "student QR image upload"),
+        ("profile picture", "student profile picture upload"),
+        ('id="studentLoginForm"', "student login form"),
+        ('id="studentProfileForm"', "student profile form"),
+        ('id="studentTeacherList"', "student teacher selection list"),
+        ('id="studentTimetableBody"', "student timetable body"),
+        ('./student.js', "student.js reference"),
+        ('./student.css', "student.css reference"),
+    ]:
+        if needle.lower() in html.lower():
+            ok(f"index.html has {label}")
+        else:
+            bad(f"index.html has {label}", f"missing: {needle}")
+
+    for needle in ["My enrollments", "Notifications"]:
         if needle.lower() in html.lower():
             bad("index.html no old flow", f"found '{needle}'")
         else:
@@ -101,28 +135,51 @@ def main() -> int:
     else:
         bad("config.js keys", "missing adminPassword or storageKey")
 
-    for name in ["index.html", "app.js", "config.js", "sw.js"]:
-        p = os.path.join(FRONTEND, name)
-        if not os.path.isfile(p):
-            continue
-        content = readp(p)
-        found = [n for n in FORBIDDEN if n in content]
-        if found:
-            bad(f"{name} no tunnel/API references", f"contains {found}")
-        else:
-            ok(f"{name} has no tunnel/API references")
-        bads = [n for n in FAKE_NAMES if n.lower() in content.lower()]
-        if bads:
-            bad(f"{name} no fake names", f"found {bads}")
-        else:
-            ok(f"{name} no fake names")
+    for base_name, base in [("frontend", FRONTEND), ("docs_site", DOCS_SITE)]:
+        for name in ["index.html", "app.js", "student.js", "config.js", "sw.js"]:
+            p = os.path.join(base, name)
+            if not os.path.isfile(p):
+                continue
+            content = readp(p)
+            found = [n for n in FORBIDDEN if n in content]
+            if found:
+                bad(f"{base_name}/{name} no tunnel leftovers", f"contains {found}")
+            else:
+                ok(f"{base_name}/{name} no tunnel leftovers")
+            bads = [n for n in FAKE_NAMES if n.lower() in content.lower()]
+            if bads:
+                bad(f"{base_name}/{name} no fake names", f"found {bads}")
+            else:
+                ok(f"{base_name}/{name} no fake names")
 
-    p = os.path.join(FRONTEND, "app.js")
-    r = subprocess.run(["node", "--check", p], capture_output=True, text=True)
-    if r.returncode == 0:
-        ok("node --check app.js")
+    for base_name, base in [("frontend", FRONTEND), ("docs_site", DOCS_SITE)]:
+        for js in ["app.js", "student.js"]:
+            p = os.path.join(base, js)
+            if not os.path.isfile(p):
+                bad(f"node --check {base_name}/{js}", "missing")
+                continue
+            r = subprocess.run(["node", "--check", p], capture_output=True, text=True)
+            if r.returncode == 0:
+                ok(f"node --check {base_name}/{js}")
+            else:
+                bad(f"node --check {base_name}/{js}", (r.stderr or r.stdout).strip())
+
+    # docs_site must stay in sync with frontend (deploy copy)
+    for name in ["index.html","styles.css","app.js","student.css","student.js","config.js","manifest.json","sw.js"]:
+        a = os.path.join(FRONTEND, name)
+        b = os.path.join(DOCS_SITE, name)
+        if not (os.path.isfile(a) and os.path.isfile(b)):
+            bad(f"sync {name}", "missing")
+            continue
+        if readp(a) == readp(b):
+            ok(f"docs_site synced: {name}")
+        else:
+            bad(f"docs_site synced: {name}", "frontend/docs_site differ")
+
+    if os.path.exists(os.path.join(DOCS_SITE, "store.js")):
+        bad("docs_site no orphan store.js", "store.js exists (unused)")
     else:
-        bad("node --check app.js", (r.stderr or r.stdout).strip())
+        ok("docs_site no orphan store.js")
 
     print("\n== Static smoke summary ==")
     print(f"Passed: {passed}  Failed: {len(failures)}")

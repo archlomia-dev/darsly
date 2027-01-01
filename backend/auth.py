@@ -47,6 +47,20 @@ def _bearer_token() -> str | None:
     return token or None
 
 
+USER_PUBLIC_COLUMNS = "id, name, email, role, bio, profile_picture, qr_number, qr_image, created_at"
+USER_PUBLIC_COLUMNS_FALLBACK = "id, name, email, role, created_at"
+
+
+def _user_row_to_public(row):
+    user = row_to_dict(row)
+    if not user:
+        return None
+    # Ensure profile fields exist even for older rows/missing columns
+    for k in ("bio", "profile_picture", "qr_number", "qr_image"):
+        user.setdefault(k, "")
+    return user
+
+
 def get_current_user():
     """Return current user dict or None. Caches on flask.g for the request."""
     if hasattr(g, "current_user"):
@@ -64,14 +78,20 @@ def get_current_user():
 
     conn = get_db()
     try:
-        row = conn.execute(
-            "SELECT id, name, email, role, created_at FROM users WHERE id = ?",
-            (uid,),
-        ).fetchone()
+        try:
+            row = conn.execute(
+                f"SELECT {USER_PUBLIC_COLUMNS} FROM users WHERE id = ?",
+                (uid,),
+            ).fetchone()
+        except Exception:
+            row = conn.execute(
+                f"SELECT {USER_PUBLIC_COLUMNS_FALLBACK} FROM users WHERE id = ?",
+                (uid,),
+            ).fetchone()
     finally:
         conn.close()
 
-    g.current_user = row_to_dict(row)
+    g.current_user = _user_row_to_public(row)
     return g.current_user
 
 

@@ -15,6 +15,11 @@ database/*.db
 *.sqlite
 *.sqlite3
 
+# Uploaded files (runtime)
+database/uploads/
+frontend/uploads/
+
+
 # OS / editor
 .DS_Store
 Thumbs.db

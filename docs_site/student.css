@@ -1,0 +1,81 @@
+/* Student UI styles (separate file to reduce conflicts) */
+
+.student-page-header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+.student-header-actions { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
+
+.student-tabs { display:flex; gap:.5rem; margin: 0 0 1rem; flex-wrap:wrap; }
+.student-tab {
+  padding:.65rem 1rem; border:1px solid var(--border); background:var(--surface); color:var(--text-muted);
+  border-radius: var(--radius-sm); font-weight:500; font-size:.9rem;
+}
+.student-tab:hover { color:var(--text); background:#f6f6f3; }
+.student-tab.active { color:var(--accent); border-color:#b9d5ce; background:var(--success-soft); }
+
+.student-tab-panel { display:none; }
+.student-tab-panel.active { display:block; }
+
+.inline-notice {
+  padding:.75rem .9rem; margin-bottom:1rem; border-radius:var(--radius-sm); font-size:.88rem;
+  border:1px solid #d7e6ee; background:#f0f6f9; color:#355d74;
+}
+.inline-notice.hidden { display:none !important; }
+.inline-notice-error { color:#8f2f2f; background:#fbf2f2; border-color:#ecdcdc; }
+.inline-notice-success { color:#235a4f; background:#eef6f3; border-color:#d6e7e2; }
+.inline-notice-info { color:#355d74; background:#f0f6f9; border-color:#d7e6ee; }
+
+/* Teacher selection */
+.teacher-select-list { display:flex; flex-direction:column; gap:.5rem; }
+.teacher-pick {
+  display:flex; align-items:flex-start; gap:.85rem; padding:.85rem .9rem;
+  border:1px solid var(--border-light); border-radius:var(--radius-sm); background:var(--surface-alt);
+  cursor:pointer;
+}
+.teacher-pick:hover { background:#f6f8f7; border-color:#cfdad6; }
+.teacher-pick-check { width:18px; height:18px; margin-top:.15rem; flex:0 0 auto; accent-color: var(--accent); }
+.teacher-pick-body { display:flex; flex-direction:column; gap:.15rem; min-width:0; }
+.teacher-pick-name { font-weight:600; color:var(--text); }
+.teacher-pick-note { font-size:.84rem; color:var(--text-muted); }
+.teacher-pick-meta { font-size:.78rem; color:#6b7a78; }
+
+/* Profile */
+.student-profile-grid { align-items:start; }
+.profile-summary { display:flex; align-items:center; gap:1rem; margin-bottom:1.25rem; padding-bottom:1rem; border-bottom:1px solid var(--border-light); }
+.profile-avatar { width:72px; height:72px; border-radius:50%; object-fit:cover; background:#eceae6; border:1px solid var(--border); flex:0 0 auto; }
+.profile-avatar-fallback {
+  display:flex; align-items:center; justify-content:center; font-size:1.5rem; font-weight:700;
+  color:var(--accent); background:#e8f1ee;
+}
+.profile-name { font-size:1.1rem; font-weight:650; }
+.profile-summary-meta { min-width:0; }
+.profile-summary-meta .muted { word-break: break-word; }
+
+.textarea { min-height: 100px; resize: vertical; font-family: inherit; line-height: 1.5; }
+
+/* Uploads */
+.upload-block { display:flex; flex-direction:column; gap:.65rem; }
+.upload-title { font-size:.95rem; font-weight:650; margin:0; }
+.upload-preview-row { margin-top:.25rem; }
+.upload-preview { display:block; max-width:100%; border:1px solid var(--border); border-radius:var(--radius-sm); background:#fafaf8; }
+.avatar-preview { width:140px; height:140px; object-fit:cover; border-radius:10px; }
+.qr-preview { width:min(280px, 100%); max-height:280px; object-fit:contain; padding:.5rem; background:#fff; }
+.upload-empty {
+  padding:1rem; border:1px dashed var(--border); border-radius:var(--radius-sm); color:var(--text-muted);
+  font-size:.88rem; background:#fbfbf9;
+}
+.inline-upload-form { gap:.75rem; }
+.divider { border:0; border-top:1px solid var(--border-light); margin:1.25rem 0; }
+.qr-number-display { display:flex; align-items:center; gap:.5rem; padding:.6rem .75rem; background:#f7f8f7; border:1px solid var(--border-light); border-radius:var(--radius-sm); }
+.qr-number-display strong { font-size:1rem; letter-spacing:.02em; word-break: break-word; }
+
+/* Make student views fit existing layout nicely */
+#studentAppView .panel { margin-top: 0; }
+#studentAppView .student-tab-panel .panel + .panel { margin-top: 1rem; }
+
+@media (max-width: 700px) {
+  .student-tabs { gap:.4rem; }
+  .student-tab { flex: 1 1 auto; text-align:center; padding:.7rem .5rem; font-size:.84rem; }
+  .student-page-header { flex-direction:column; align-items:stretch; }
+  .student-header-actions { justify-content:space-between; }
+  .profile-summary { align-items:flex-start; }
+  .avatar-preview { width:110px; height:110px; }
+}

@@ -120,6 +120,25 @@
     } catch (e) { console.warn('Could not save teachers:', e); }
   }
 
+  let useApiTeachers = false;
+
+  async function refreshTeachersFromApi(opts) {
+    const options = opts || {};
+    try {
+      const data = await apiFetch('/api/teachers', { method: 'GET' });
+      const raw = Array.isArray(data) ? data : (Array.isArray(data && data.teachers) ? data.teachers : null);
+      if (!raw) throw new Error('Invalid teachers response');
+      teachers = raw.map(normalizeTeacher).filter(Boolean);
+      useApiTeachers = true;
+      return { ok: true, source: 'api' };
+    } catch (err) {
+      // fallback to localStorage (static mode / backend not ready)
+      if (!options.keepExistingOnFail) teachers = loadTeachers();
+      useApiTeachers = false;
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
+  }
+
   function serializeSchedule(schedule) {
     const out = {};
     DAYS.forEach(d => {
@@ -173,7 +192,10 @@
   // ---------- routing/views ----------
   function showView(name) {
     const map = { schedule:'scheduleView', login:'adminLoginView', admin:'adminView' };
-    Object.values(map).forEach(id => { const el=$(id); if (el) el.classList.toggle('active', id===map[name]); });
+    // Hide all views (including student views added by student.js)
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    const targetId = map[name];
+    if (targetId) { const el = $(targetId); if (el) el.classList.add('active'); }
     const logoutBtn = $('logoutAdminBtn');
     if (logoutBtn) logoutBtn.classList.toggle('hidden', !isAdmin());
     const navAdminBtn = $('navAdminBtn');
@@ -181,9 +203,16 @@
     clearMessage();
   }
 
-  function goAdmin() {
-    if (isAdmin()) { renderAdmin(); showView('admin'); }
-    else { showView('login'); }
+  async function goAdmin() {
+    if (isAdmin()) {
+      renderAdmin();
+      showView('admin');
+      showAdminPanel('schedules');
+      const r = await refreshTeachersFromApi({ keepExistingOnFail: true });
+      if (r.ok) renderAdmin();
+    } else {
+      showView('login');
+    }
   }
 
   function showMessage(text, type) {
@@ -227,8 +256,8 @@
       const leg = legacySummary(t);
       const note = t.notes ? `<div class="teacher-note">${escapeHtml(t.notes)}</div>` : '';
       const nameCell = `<div class="teacher-name">${escapeHtml(t.name)}</div>${note}${leg ? `<div class="teacher-note">${leg}</div>` : ''}`;
-      const dayCells = DAYS.map(d => `<td class="day-cell">${fmtDayTime(d, t.schedule)}</td>`).join('');
-      return `<tr><td class="teacher-cell">${nameCell}</td>${dayCells}</tr>`;
+      const dayCells = DAYS.map(d => `<td class="day-cell" data-label="${DAY_LABELS[d]}">${fmtDayTime(d, t.schedule)}</td>`).join('');
+      return `<tr><td class="teacher-cell" data-label="Teacher">${nameCell}</td>${dayCells}</tr>`;
     }).join('');
   }
 
@@ -247,11 +276,11 @@
     body.innerHTML = list.map(t => {
       const note = t.notes ? `<div class="teacher-note">${escapeHtml(t.notes)}</div>` : '';
       const nameCell = `<div class="teacher-name">${escapeHtml(t.name)}</div>${note}`;
-      const dayCells = DAYS.map(d => `<td class="day-cell">${fmtDayTime(d, t.schedule)}</td>`).join('');
+      const dayCells = DAYS.map(d => `<td class="day-cell" data-label="${DAY_LABELS[d]}">${fmtDayTime(d, t.schedule)}</td>`).join('');
       return `<tr>
-        <td class="teacher-cell">${nameCell}</td>
+        <td class="teacher-cell" data-label="Teacher">${nameCell}</td>
         ${dayCells}
-        <td class="col-actions">
+        <td class="col-actions" data-label="Actions">
           <div class="table-actions">
             <button type="button" class="btn btn-sm btn-secondary" data-action="edit" data-id="${escapeHtml(t.id)}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(t.id)}">Delete</button>
@@ -262,6 +291,183 @@
   }
 
   function renderAll() { renderPublic(); if (isAdmin()) renderAdmin(); }
+
+  // ---------- admin tabs / students & presence (API-backed when available) ----------
+  const API_BASE = String((CFG.apiBase || '')).replace(/\/$/, '');
+
+  function apiUrl(path) {
+    if (!path.startsWith('/')) path = '/' + path;
+    return API_BASE ? (API_BASE + path) : path;
+  }
+
+  function getAuthToken() {
+    try {
+      return localStorage.getItem('darsly_auth_token')
+        || localStorage.getItem('darsly_token')
+        || localStorage.getItem('token')
+        || '';
+    } catch { return ''; }
+  }
+
+  async function apiFetch(path, opts) {
+    const token = getAuthToken();
+    const headers = { 'Accept': 'application/json', ...(opts && opts.headers ? opts.headers : {}) };
+    if (token && !headers['Authorization']) headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(apiUrl(path), {
+      headers,
+      credentials: 'same-origin',
+      ...opts
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+    if (!res.ok) {
+      const msg = (data && (data.error || data.message)) || ('Request failed (' + res.status + ')');
+      const err = new Error(msg);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  function showAdminPanel(name) {
+    const sched = $('adminSchedulesPanel');
+    const studs = $('adminStudentsPanel');
+    const tabSched = $('adminTabSchedules');
+    const tabStud = $('adminTabStudents');
+    const showStudents = name === 'students';
+    if (sched) sched.classList.toggle('hidden', showStudents);
+    if (studs) studs.classList.toggle('hidden', !showStudents);
+    if (tabSched) {
+      tabSched.classList.toggle('is-active', !showStudents);
+      tabSched.classList.toggle('btn-secondary', !showStudents);
+      tabSched.classList.toggle('btn-ghost', showStudents);
+      tabSched.setAttribute('aria-selected', String(!showStudents));
+    }
+    if (tabStud) {
+      tabStud.classList.toggle('is-active', showStudents);
+      tabStud.classList.toggle('btn-secondary', showStudents);
+      tabStud.classList.toggle('btn-ghost', !showStudents);
+      tabStud.setAttribute('aria-selected', String(showStudents));
+    }
+    if (showStudents) loadAdminStudents();
+  }
+
+  function normalizeStudentRow(s) {
+    if (!s || typeof s !== 'object') return null;
+    const name = String(s.name || s.full_name || s.student_name || '').trim();
+    const email = String(s.email || '').trim();
+    const qrNumber = String(s.qr_number || s.student_qr_number || s.qr || s.qr_code || '').trim();
+    const bio = String(s.bio || s.profile_bio || '').trim();
+    const profilePic = String(s.profile_picture || s.profile_picture_url || s.avatar_url || s.photo_url || '').trim();
+    const qrImage = String(s.qr_image || s.qr_image_url || s.qr_picture || s.qr_photo_url || '').trim();
+    const presenceStatus = String(s.presence_status || s.status || (s.present === true ? 'present' : (s.present === false ? 'absent' : '')) || '').trim();
+    const lastSeen = String(s.last_registered_at || s.last_presence_at || s.presence_time || s.updated_at || '').trim();
+    if (!name && !email && !qrNumber) return null;
+    return { id: s.id, name, email, qrNumber, bio, profilePic, qrImage, presenceStatus, lastSeen, raw: s };
+  }
+
+  function presenceBadge(status) {
+    const s = String(status || '').toLowerCase();
+    if (!s) return '<span class="muted">Unknown</span>';
+    if (s.includes('present') || s === 'registered' || s === 'checked_in') return '<span class="badge badge-ok">Present</span>';
+    if (s.includes('absent') || s === 'not_registered') return '<span class="badge badge-warn">Not registered</span>';
+    return `<span class="badge">${escapeHtml(status)}</span>`;
+  }
+
+  function renderAdminStudents(list, meta) {
+    const body = $('adminStudentsBody');
+    const count = $('adminStudentsCount');
+    const statusEl = $('adminStudentsStatus');
+    if (count) count.textContent = list.length + (list.length === 1 ? ' student' : ' students');
+    if (statusEl) statusEl.textContent = meta && meta.message ? meta.message : '';
+    if (!body) return;
+    if (!list.length) {
+      const msg = (meta && meta.emptyMessage) || 'No student data found.';
+      body.innerHTML = `<tr><td colspan="6" class="empty-cell">${escapeHtml(msg)}</td></tr>`;
+      return;
+    }
+    const q = String(($('adminStudentSearch') && $('adminStudentSearch').value) || '').trim().toLowerCase();
+    const filtered = !q ? list : list.filter(s => {
+      return (s.name||'').toLowerCase().includes(q)
+        || (s.email||'').toLowerCase().includes(q)
+        || (s.qrNumber||'').toLowerCase().includes(q)
+        || (s.bio||'').toLowerCase().includes(q)
+        || (s.presenceStatus||'').toLowerCase().includes(q);
+    });
+    if (!filtered.length) {
+      body.innerHTML = `<tr><td colspan="6" class="empty-cell">No students match your search.</td></tr>`;
+      return;
+    }
+    body.innerHTML = filtered.map(s => {
+      const avatar = s.profilePic
+        ? `<img class="avatar-sm" src="${escapeHtml(s.profilePic)}" alt="${escapeHtml(s.name || 'Student')} profile picture" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="avatar-sm avatar-fallback" aria-hidden="true" style="display:none">${escapeHtml((s.name||'?').trim().charAt(0).toUpperCase() || '?')}</div>`
+        : `<div class="avatar-sm avatar-fallback" aria-hidden="true">${escapeHtml((s.name||'?').trim().charAt(0).toUpperCase() || '?')}</div>`;
+      const nameCell = `<div class="student-cell">
+        ${avatar}
+        <div>
+          <div class="teacher-name">${escapeHtml(s.name || 'Unnamed student')}</div>
+          <div class="teacher-note">${escapeHtml(s.email || '')}</div>
+        </div>
+      </div>`;
+      const bio = s.bio ? escapeHtml(s.bio) : '<span class="muted">-</span>';
+      const qr = s.qrNumber ? `<code>${escapeHtml(s.qrNumber)}</code>` : '<span class="muted">Not set</span>';
+      const qrImg = s.qrImage
+        ? `<a href="${escapeHtml(s.qrImage)}" target="_blank" rel="noopener" class="qr-thumb-link"><img class="qr-thumb" src="${escapeHtml(s.qrImage)}" alt="QR image for ${escapeHtml(s.name || 'student')}" loading="lazy" onerror="this.outerHTML='<span class=\'muted\'>Image unavailable</span>'"></a>`
+        : '<span class="muted">No image</span>';
+      const presence = presenceBadge(s.presenceStatus);
+      const last = s.lastSeen ? escapeHtml(s.lastSeen) : '<span class="muted">-</span>';
+      return `<tr>
+        <td data-label="Student">${nameCell}</td>
+        <td class="bio-cell" data-label="Bio">${bio}</td>
+        <td data-label="QR number">${qr}</td>
+        <td data-label="QR image">${qrImg}</td>
+        <td data-label="Presence">${presence}</td>
+        <td data-label="Last registered">${last}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  let _adminStudentsCache = [];
+
+  async function loadAdminStudents() {
+    const statusEl = $('adminStudentsStatus');
+    if (statusEl) statusEl.textContent = 'Loading students...';
+    // Try likely admin endpoints. Backend agents may expose one of these.
+    const candidates = [
+      '/api/admin/students',
+      '/api/admin/students/presence',
+      '/api/students',
+      '/api/admin/users'
+    ];
+    let lastErr = null;
+    for (const path of candidates) {
+      try {
+        const data = await apiFetch(path, { method: 'GET' });
+        const rawList = Array.isArray(data) ? data
+          : (Array.isArray(data && data.students) ? data.students
+          : (Array.isArray(data && data.users) ? data.users
+          : (Array.isArray(data && data.items) ? data.items : [])));
+        const list = rawList.map(normalizeStudentRow).filter(Boolean);
+        _adminStudentsCache = list;
+        renderAdminStudents(list, { message: `Loaded from ${path}.` });
+        return;
+      } catch (err) {
+        lastErr = err;
+        // try next candidate on 404; for auth/other errors stop and show
+        if (err && err.status === 404) continue;
+        _adminStudentsCache = [];
+        renderAdminStudents([], { message: '', emptyMessage: `Could not load students (${err.message}). Make sure backend is running and you are logged in as admin.` });
+        return;
+      }
+    }
+    _adminStudentsCache = [];
+    renderAdminStudents([], {
+      message: '',
+      emptyMessage: 'Student/presence API not available yet. When backend is ready, this panel will show student profiles, QR numbers, QR images, and presence status.'
+    });
+  }
 
   // ---------- form ----------
   function resetTeacherForm() {
@@ -362,7 +568,7 @@
     return '';
   }
 
-  function upsertTeacher(payload) {
+  async function upsertTeacher(payload) {
     const name = String(payload.name || '').trim();
     const notes = String(payload.notes || '').trim();
     const schedule = payload.schedule || emptySchedule();
@@ -375,27 +581,88 @@
     if (!hasAny) {
       return { ok:false, error:'Please set working time for at least one day: uncheck "Day off", then enter start and end time.' };
     }
-    if (editingId) {
-      const idx = teachers.findIndex(t => t.id === editingId);
-      if (idx === -1) return { ok:false, error:'Teacher not found.' };
-      teachers[idx] = { ...teachers[idx], name, notes, schedule };
+
+    const body = { name, notes, schedule: serializeSchedule(schedule) };
+
+    // Prefer backend API when available
+    try {
+      if (editingId) {
+        const data = await apiFetch('/api/admin/teachers/' + encodeURIComponent(editingId), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const saved = normalizeTeacher((data && (data.teacher || data)) || { ...body, id: editingId });
+        const idx = teachers.findIndex(t => String(t.id) === String(editingId));
+        if (idx !== -1) teachers[idx] = saved || { ...teachers[idx], ...body, schedule };
+        useApiTeachers = true;
+        return { ok:true, message:'Teacher updated.' };
+      } else {
+        const data = await apiFetch('/api/admin/teachers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const saved = normalizeTeacher((data && (data.teacher || data)) || { ...body, id: uid() });
+        if (saved) teachers.push(saved);
+        useApiTeachers = true;
+        return { ok:true, message:'Teacher added.' };
+      }
+    } catch (err) {
+      // If backend says unauthorized/forbidden/validation error, surface it.
+      if (err && err.status && err.status !== 404) {
+        // 404 means endpoint may not exist yet -> fall back to localStorage
+        if (err.status !== 404) {
+          // For 401/403/400/500 show message (except 404 handled below)
+        }
+      }
+      if (err && err.status === 404) {
+        // fall through to localStorage
+      } else if (err && err.status && [400,401,403,409,422].includes(err.status)) {
+        return { ok:false, error: err.message || 'Could not save teacher.' };
+      } else if (useApiTeachers) {
+        return { ok:false, error: err.message || 'Could not save teacher.' };
+      }
+      // Fallback to localStorage mode
+      if (editingId) {
+        const idx = teachers.findIndex(t => String(t.id) === String(editingId));
+        if (idx === -1) return { ok:false, error:'Teacher not found.' };
+        teachers[idx] = { ...teachers[idx], name, notes, schedule };
+        saveTeachers(teachers);
+        return { ok:true, message:'Teacher updated (local).' };
+      }
+      teachers.push({ id: uid(), name, notes, schedule, legacy:'' });
       saveTeachers(teachers);
-      return { ok:true, message:'Teacher updated.' };
+      return { ok:true, message:'Teacher added (local).' };
     }
-    teachers.push({ id: uid(), name, notes, schedule, legacy:'' });
-    saveTeachers(teachers);
-    return { ok:true, message:'Teacher added.' };
   }
 
-  function deleteTeacher(id) {
-    const t = teachers.find(x => x.id === id); if (!t) return;
+  async function deleteTeacher(id) {
+    const t = teachers.find(x => String(x.id) === String(id)); if (!t) return;
     const ok = window.confirm(`Delete "${t.name}" from the schedule?`);
     if (!ok) return;
-    teachers = teachers.filter(x => x.id !== id);
-    saveTeachers(teachers);
-    if (editingId === id) resetTeacherForm();
-    renderAll();
-    showMessage('Teacher deleted.', 'success');
+    try {
+      await apiFetch('/api/admin/teachers/' + encodeURIComponent(id), { method: 'DELETE' });
+      teachers = teachers.filter(x => String(x.id) !== String(id));
+      useApiTeachers = true;
+      if (String(editingId) === String(id)) resetTeacherForm();
+      renderAll();
+      showMessage('Teacher deleted.', 'success');
+      return;
+    } catch (err) {
+      if (err && err.status && err.status !== 404) {
+        if (useApiTeachers || [400,401,403,500].includes(err.status)) {
+          showMessage('Delete failed: ' + (err.message || 'error'), 'error');
+          return;
+        }
+      }
+      // fallback local
+      teachers = teachers.filter(x => String(x.id) !== String(id));
+      saveTeachers(teachers);
+      if (String(editingId) === String(id)) resetTeacherForm();
+      renderAll();
+      showMessage('Teacher deleted (local).', 'success');
+    }
   }
 
   // ---------- events ----------
@@ -418,17 +685,23 @@
       const pw = (new FormData(loginForm).get('password') || '').toString().trim();
       if (!pw) { if (err) { err.textContent='Password is required.'; err.classList.add('visible'); } return; }
       if (pw !== ADMIN_PASSWORD) { if (err) { err.textContent='Incorrect password. Default password is admin123 (change in config.js).'; err.classList.add('visible'); } return; }
-      setAdmin(true); loginForm.reset(); renderAdmin(); showView('admin'); showMessage('Admin access granted.', 'success');
+      setAdmin(true); loginForm.reset(); renderAdmin(); showView('admin'); showAdminPanel('schedules'); showMessage('Admin access granted.', 'success');
     });
 
     const teacherForm = $('teacherForm');
-    if (teacherForm) teacherForm.addEventListener('submit', (e) => {
+    if (teacherForm) teacherForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = $('teacherFormError'); if (err) { err.textContent=''; err.classList.remove('visible'); }
       const fd = new FormData(teacherForm);
-      const result = upsertTeacher({ name: fd.get('name'), notes: fd.get('notes'), schedule: readScheduleFromForm() });
-      if (!result.ok) { if (err) { err.textContent = result.error; err.classList.add('visible'); } return; }
-      resetTeacherForm(); renderAll(); showMessage(result.message, 'success');
+      const saveBtn = $('teacherSaveBtn');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+      try {
+        const result = await upsertTeacher({ name: fd.get('name'), notes: fd.get('notes'), schedule: readScheduleFromForm() });
+        if (!result.ok) { if (err) { err.textContent = result.error; err.classList.add('visible'); } return; }
+        resetTeacherForm(); renderAll(); showMessage(result.message, 'success');
+      } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = editingId ? 'Update teacher' : 'Save teacher'; }
+      }
     });
 
     const cancelBtn = $('teacherCancelBtn');
@@ -446,6 +719,15 @@
     if (publicSearch) publicSearch.addEventListener('input', renderPublic);
     const adminSearch = $('adminSearch');
     if (adminSearch) adminSearch.addEventListener('input', renderAdmin);
+
+    const adminTabSchedules = $('adminTabSchedules');
+    if (adminTabSchedules) adminTabSchedules.addEventListener('click', () => showAdminPanel('schedules'));
+    const adminTabStudents = $('adminTabStudents');
+    if (adminTabStudents) adminTabStudents.addEventListener('click', () => showAdminPanel('students'));
+    const refreshStudentsBtn = $('refreshStudentsBtn');
+    if (refreshStudentsBtn) refreshStudentsBtn.addEventListener('click', () => loadAdminStudents());
+    const adminStudentSearch = $('adminStudentSearch');
+    if (adminStudentSearch) adminStudentSearch.addEventListener('input', () => renderAdminStudents(_adminStudentsCache, { message: $('adminStudentsStatus') ? $('adminStudentsStatus').textContent : '' }));
 
     // day off toggles
     DAYS.forEach(d => {
@@ -524,9 +806,10 @@
   }
 
   // ---------- init ----------
-  function init() {
+  async function init() {
     bindEvents();
     resetTeacherForm();
+    await refreshTeachersFromApi();
     renderPublic();
     showView('schedule');
   }

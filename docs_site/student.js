@@ -149,16 +149,16 @@
     var acc=getCurrentStudent(); if(!acc) return;
     var name=acc.name||acc.username||'Student'; var initial=(name.trim().charAt(0)||'S').toUpperCase();
     var avatar=$('studentProfileAvatar'); var fallback=$('studentProfileAvatarFallback'); var pic=acc.profile_picture_data||'';
-    if(avatar&&fallback){ if(pic){ avatar.src=pic; avatar.style.display='block'; fallback.style.display='none'; } else { avatar.removeAttribute('src'); avatar.style.display='none'; fallback.style.display='flex'; fallback.textContent=initial; } }
+    if(avatar&&fallback){ if(pic){ avatar.src=pic; avatar.style.display='block'; fallback.style.display='none'; } else { if(avatar.removeAttribute) avatar.removeAttribute('src'); else avatar.src=''; avatar.style.display='none'; fallback.style.display='flex'; fallback.textContent=initial; } }
     var n=$('studentProfileName'); if(n) n.textContent=name;
     var u=$('studentProfileUsername'); if(u) u.textContent='@'+(acc.username||'');
     var title=$('studentWelcomeTitle'); if(title) title.textContent='Hello, '+name;
     var form=$('studentProfileForm'); if(form){ if(form.name) form.name.value=acc.name||''; if(form.bio) form.bio.value=acc.bio||''; if(form.qr_number) form.qr_number.value=acc.qr_number||''; }
     var qrNum=$('studentQrNumberDisplay'); if(qrNum) qrNum.textContent=acc.qr_number||'—';
     var qrPrev=$('studentQrPreview'); var qrEmpty=$('studentQrEmpty'); var qrImg=acc.qr_image_data||'';
-    if(qrPrev&&qrEmpty){ if(qrImg){ qrPrev.src=qrImg; qrPrev.style.display='block'; qrEmpty.style.display='none'; } else { qrPrev.removeAttribute('src'); qrPrev.style.display='none'; qrEmpty.style.display='block'; } }
+    if(qrPrev&&qrEmpty){ if(qrImg){ qrPrev.src=qrImg; qrPrev.style.display='block'; qrEmpty.style.display='none'; } else { if(qrPrev.removeAttribute) qrPrev.removeAttribute('src'); else qrPrev.src=''; qrPrev.style.display='none'; qrEmpty.style.display='block'; } }
     var picPrev=$('studentPicturePreview'); var picEmpty=$('studentPictureEmpty');
-    if(picPrev&&picEmpty){ if(pic){ picPrev.src=pic; picPrev.style.display='block'; picEmpty.style.display='none'; } else { picPrev.removeAttribute('src'); picPrev.style.display='none'; picEmpty.style.display='block'; } }
+    if(picPrev&&picEmpty){ if(pic){ picPrev.src=pic; picPrev.style.display='block'; picEmpty.style.display='none'; } else { if(picPrev.removeAttribute) picPrev.removeAttribute('src'); else picPrev.src=''; picPrev.style.display='none'; picEmpty.style.display='block'; } }
   }
 
   function renderTableBody(bodyId, list, emptyMsg){
@@ -184,24 +184,36 @@
     renderTableBody('studentAllClassesBody', loadEntries(), 'No schedule entries yet.');
   }
 
-  function renderSelection(){
+  function renderSelection(opts){
+    opts = opts || {};
     var entries=loadEntries();
     var sel=getSelected();
     var classSel=$('studentClassSelect'); var teacherSel=$('studentTeacherSelect');
+    var currentClass = (classSel && classSel.value) ? String(classSel.value) : '';
+    var currentTeacher = (teacherSel && teacherSel.value) ? String(teacherSel.value) : '';
+    var chosenClass = currentClass || (sel && sel.className) || '';
     if(classSel){
-      var classNames=[]; var seen={}; entries.forEach(function(e){ var k=e.className.toLowerCase(); if(seen[k]) return; seen[k]=true; classNames.push(e.className); });
-      // also include catalog
+      var classNames=[]; var seen={};
+      entries.forEach(function(e){ var k=String(e.className||'').toLowerCase(); if(!k||seen[k]) return; seen[k]=true; classNames.push(e.className); });
       var catalog=loadJson(CLASS_CATALOG_KEY,[]); (Array.isArray(catalog)?catalog:[]).forEach(function(c){ var n=String(c.name||'').trim(); var k=n.toLowerCase(); if(n&&!seen[k]){ seen[k]=true; classNames.push(n);} });
       classNames.sort(function(a,b){ return a.localeCompare(b); });
-      classSel.innerHTML='<option value="">Select class...</option>'+classNames.map(function(n){ return '<option value="'+esc(n)+'"'+(n.toLowerCase()===sel.className.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+      classSel.innerHTML='<option value="">Select class...</option>'+classNames.map(function(n){ return '<option value="'+esc(n)+'"'+(String(n).toLowerCase()===String(chosenClass).toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+      if(chosenClass && !classNames.some(function(n){ return n.toLowerCase()===chosenClass.toLowerCase(); })){
+        var opt=document.createElement('option'); opt.value=chosenClass; opt.textContent=chosenClass; opt.selected=true; classSel.appendChild(opt);
+      }
     }
     if(teacherSel){
-      var chosenClass = classSel ? String(classSel.value||'') : sel.className;
+      var activeClass = classSel ? String(classSel.value||'') : chosenClass;
       var teachers=[]; var seenT={};
-      entries.forEach(function(e){ if(chosenClass && e.className.toLowerCase()!==chosenClass.toLowerCase()) return; var k=e.teacherName.toLowerCase(); if(seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); });
-      if(!teachers.length){ entries.forEach(function(e){ var k=e.teacherName.toLowerCase(); if(seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); }); }
+      entries.forEach(function(e){ if(activeClass && String(e.className||'').toLowerCase()!==activeClass.toLowerCase()) return; var k=String(e.teacherName||'').toLowerCase(); if(!k||seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); });
+      if(!teachers.length && !activeClass){ entries.forEach(function(e){ var k=String(e.teacherName||'').toLowerCase(); if(!k||seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); }); }
       teachers.sort(function(a,b){ return a.localeCompare(b); });
-      teacherSel.innerHTML='<option value="">Select teacher...</option>'+teachers.map(function(n){ return '<option value="'+esc(n)+'"'+(n.toLowerCase()===sel.teacherName.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+      var teacherToSelect = opts.classChanged ? '' : (currentTeacher || (sel&&sel.teacherName) || '');
+      teacherSel.innerHTML='<option value="">Select teacher...</option>'+teachers.map(function(n){ return '<option value="'+esc(n)+'"'+(String(n).toLowerCase()===String(teacherToSelect).toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+      if(teacherToSelect && !teachers.some(function(n){ return n.toLowerCase()===teacherToSelect.toLowerCase(); })){
+        var opt2=document.createElement('option'); opt2.value=teacherToSelect; opt2.textContent=teacherToSelect; opt2.selected=true; teacherSel.appendChild(opt2);
+      }
+      if(opts.classChanged && teachers.length===1){ teacherSel.value = teachers[0]; }
     }
   }
 
@@ -228,9 +240,30 @@
       if(panel) { panel.classList.toggle('hidden',!active); panel.classList.toggle('active',active); }
     });
   }
-  function loadStudentDashboard(){
+  async function ensureSharedData(){
+    try {
+      var localScheduleRaw = localStorage.getItem(SCHEDULE_KEY);
+      var localCatalogRaw = localStorage.getItem(CLASS_CATALOG_KEY);
+      var localSchedule = []; try { localSchedule = localScheduleRaw ? JSON.parse(localScheduleRaw) : []; } catch(e) { localSchedule = []; }
+      var localCatalog = []; try { localCatalog = localCatalogRaw ? JSON.parse(localCatalogRaw) : []; } catch(e) { localCatalog = []; }
+      var hasLocal = (Array.isArray(localSchedule) && localSchedule.length > 0) || (Array.isArray(localCatalog) && localCatalog.length > 0);
+      if (hasLocal) return;
+      const res = await fetch('./data.json', {cache:'no-store'});
+      if(!res.ok) return;
+      const data = await res.json();
+      if(data && Array.isArray(data.classCatalog) && data.classCatalog.length) localStorage.setItem(CLASS_CATALOG_KEY, JSON.stringify(data.classCatalog));
+      if(data && Array.isArray(data.schedule) && data.schedule.length) localStorage.setItem(SCHEDULE_KEY, JSON.stringify(data.schedule));
+      // also accept legacy keys / alternate names
+      if(data && Array.isArray(data.teachers) && data.teachers.length && !localStorage.getItem(TEACHERS_KEY)) localStorage.setItem(TEACHERS_KEY, JSON.stringify(data.teachers));
+      var legacy = Array.isArray(data && data.classes) ? data.classes : [];
+      if(legacy.length && !localStorage.getItem(LEGACY_CLASSES_KEY) && !(Array.isArray(data.schedule) && data.schedule.length)) localStorage.setItem(LEGACY_CLASSES_KEY, JSON.stringify(legacy));
+    } catch(e) { /* ignore */ }
+  }
+
+  async function loadStudentDashboard(){
     if(!isLoggedIn()){ showView('studentLoginView'); return; }
     showView('studentAppView');
+    await ensureSharedData();
     try { renderProfile(); } catch(e) { console.warn('profile render error', e); }
     try { renderSelection(); } catch(e) { console.warn('selection render error', e); }
     try { renderMyTimetable(); } catch(e) { console.warn('timetable render error', e); }
@@ -306,7 +339,7 @@
     var allSearch=$('studentAllSearch'); if(allSearch) allSearch.addEventListener('input', function(){ renderAllUI(); });
     var refreshBtn=$('studentRefreshTimetableBtn'); if(refreshBtn) refreshBtn.addEventListener('click', function(){ loadStudentDashboard(); showGlobalMessage('Refreshed.','success'); });
     var goChoose=$('goChooseClassesBtn'); if(goChoose) goChoose.addEventListener('click', function(){ setActiveTab('teachers'); renderSelectionUI(); });
-    var classSel=$('studentClassSelect'); if(classSel) classSel.addEventListener('change', function(){ renderSelectionUI(); });
+    var classSel=$('studentClassSelect'); if(classSel) classSel.addEventListener('change', function(){ if(typeof renderSelection==='function') return renderSelection({classChanged:true}); return renderSelectionUI(); });
   }
 
   function init(){ bindEvents(); if(location.hash==='#student'){ if(isLoggedIn()) loadStudentDashboard(); else showView('studentLoginView'); } }

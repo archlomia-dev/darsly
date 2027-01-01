@@ -19,6 +19,16 @@ cd /home/arch/darsly
 
 Then open `http://127.0.0.1:8000`.
 
+
+## Shared data (GitHub Pages static-safe)
+GitHub Pages is static (no writable backend), so the site cannot "save to GitHub" automatically.
+
+- Shared schedule data lives in `frontend/data.json` (and `docs_site/data.json`).
+- On first load (no local data), the site reads `./data.json`.
+- Admin can use **Export JSON** to download the current data, then commit/replace `frontend/data.json` (and `docs_site/data.json`) in GitHub to publish shared updates.
+- Admin can use **Import JSON** to load a saved file locally.
+- Student login/session/selection stays in browser localStorage (personal device data). No secrets/tokens are stored in frontend.
+
 ## Admin
 
 - Click **Admin**

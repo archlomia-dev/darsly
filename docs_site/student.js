@@ -46,8 +46,50 @@
   function timeToMin(t){ var m=String(t||'').match(/^(\d{1,2}):(\d{2})$/); return m?(parseInt(m[1],10)*60+parseInt(m[2],10)):9999; }
   function fmtTime(e){ if(e.off) return 'Day off'; if(e.startTime&&e.endTime) return e.startTime+' - '+e.endTime; if(e.startTime) return e.startTime; return '—'; }
 
-  function loadStudentsMap(){ var map=loadJson(STUDENTS_KEY,{}); return (map && typeof map==='object' && !Array.isArray(map)) ? map : {}; }
-  function saveStudentsMap(map){ return saveJson(STUDENTS_KEY,map||{}); }
+  function normalizeAccountRecord(a){
+    if(!a || typeof a!=='object') return null;
+    var username = normUser(a.username || a.email || a.name || '');
+    if(!username) return null;
+    return {
+      id: a.id || uid(),
+      username: username,
+      name: String(a.name || a.full_name || a.username || username),
+      password: String(a.password || ''),
+      bio: String(a.bio || ''),
+      qr_number: String(a.qr_number || a.qrNumber || ''),
+      profile_picture_data: a.profile_picture_data || a.profile_picture || a.profilePicture || '',
+      qr_image_data: a.qr_image_data || a.qr_image || a.qrImage || '',
+      selectedClassName: String(a.selectedClassName || ''),
+      selectedTeacherName: String(a.selectedTeacherName || ''),
+      selectedClassIds: Array.isArray(a.selectedClassIds) ? a.selectedClassIds : [],
+      selectedTeacherIds: Array.isArray(a.selectedTeacherIds) ? a.selectedTeacherIds : [],
+      created_at: a.created_at || new Date().toISOString()
+    };
+  }
+  function loadStudentsMap(){
+    var out = {};
+    function addRecord(rec){
+      var n = normalizeAccountRecord(rec); if(!n) return;
+      var k = normUser(n.username); if(!k) return;
+      out[k] = Object.assign({}, out[k] || {}, n);
+    }
+    var map = loadJson(STUDENTS_KEY,{});
+    if(map && typeof map==='object' && !Array.isArray(map)){
+      Object.keys(map).forEach(function(k){ addRecord(Object.assign({username:k}, map[k]||{})); });
+    } else if(Array.isArray(map)) { map.forEach(addRecord); }
+    var acc = loadJson(ACCOUNTS_KEY,null);
+    if(Array.isArray(acc)) acc.forEach(addRecord);
+    else if(acc && typeof acc==='object') Object.values(acc).forEach(addRecord);
+    return out;
+  }
+  function saveStudentsMap(map){
+    var ok = saveJson(STUDENTS_KEY, map||{});
+    try {
+      var arr = Object.keys(map||{}).map(function(k){ return map[k]; }).filter(Boolean);
+      saveJson(ACCOUNTS_KEY, arr);
+    } catch(e){}
+    return ok;
+  }
   function getSession(){
     var s=loadJson(SESSION_KEY,null);
     // Also check sessionStorage fallback
@@ -91,7 +133,13 @@
     return { className: String((acc&&acc.selectedClassName)||''), teacherName: String((acc&&acc.selectedTeacherName)||'') };
   }
 
-  function showView(id){ document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');}); var el=$(id); if(el) el.classList.add('active'); var logoutBtn=$('logoutAdminBtn'); if(logoutBtn) logoutBtn.classList.add('hidden'); clearGlobalMessage(); }
+  function showView(id){
+    // Use .active for views (matches app.js/CSS). Do NOT add .hidden to .view elements because .hidden is !important and breaks .view.active.
+    document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('active'); });
+    var el=$(id); if(el){ el.classList.add('active'); el.classList.remove('hidden'); }
+    var logoutBtn=$('logoutAdminBtn'); if(logoutBtn) logoutBtn.classList.add('hidden');
+    clearGlobalMessage();
+  }
   function clearGlobalMessage(){ var el=$('globalMessage'); if(!el) return; el.textContent=''; el.className='global-message hidden'; }
   function showGlobalMessage(text,type){ var el=$('globalMessage'); if(!el) return; el.textContent=text; el.className='global-message '+(type==='error'?'global-message-error':'global-message-success'); el.classList.remove('hidden'); clearTimeout(showGlobalMessage._t); showGlobalMessage._t=setTimeout(function(){el.classList.add('hidden');},3200); }
   function setFormError(id,msg){ var el=$(id); if(el) el.textContent=msg||''; }
@@ -166,8 +214,9 @@
     var acc=saveCurrentStudent({selectedClassName:className, selectedTeacherName:teacherName});
     if(!acc){ showGlobalMessage('Please sign in again.','error'); showView('studentLoginView'); return; }
     renderMyTimetable();
+    setActiveTab('timetable');
     var status=$('studentTeachersSaveStatus'); if(status){ status.textContent='Saved.'; setTimeout(function(){ status.textContent=''; },2000); }
-    showGlobalMessage('Selection saved.','success');
+    showGlobalMessage('Selection saved. Showing your timetable.','success');
   }
 
   function setActiveTab(tab){
@@ -175,11 +224,20 @@
       var btn=document.querySelector('.student-tab[data-student-tab="'+name+'"]');
       var panel=$('studentTab'+name.charAt(0).toUpperCase()+name.slice(1));
       var active=name===tab;
-      if(btn) btn.classList.toggle('active',active);
-      if(panel) panel.classList.toggle('hidden',!active);
+      if(btn) { btn.classList.toggle('active',active); btn.setAttribute('aria-selected', active ? 'true' : 'false'); }
+      if(panel) { panel.classList.toggle('hidden',!active); panel.classList.toggle('active',active); }
     });
   }
-  function loadStudentDashboard(){ if(!isLoggedIn()){ showView('studentLoginView'); return; } showView('studentAppView'); renderProfile(); renderSelection(); renderMyTimetable(); renderAllClasses(); }
+  function loadStudentDashboard(){
+    if(!isLoggedIn()){ showView('studentLoginView'); return; }
+    showView('studentAppView');
+    try { renderProfile(); } catch(e) { console.warn('profile render error', e); }
+    try { renderSelection(); } catch(e) { console.warn('selection render error', e); }
+    try { renderMyTimetable(); } catch(e) { console.warn('timetable render error', e); }
+    try { renderAllClasses(); } catch(e) { console.warn('all classes render error', e); }
+    var sel = (typeof getSelected==='function') ? getSelected() : {className:'',teacherName:''};
+    try { setActiveTab((sel && sel.className && sel.teacherName) ? 'timetable' : 'teachers'); } catch(e) { try{ setActiveTab('timetable'); }catch(e2){} }
+  }
 
   function handleRegister(e){
     e.preventDefault(); setFormError('studentRegisterError','');

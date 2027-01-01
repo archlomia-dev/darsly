@@ -31,25 +31,25 @@ cd /home/arch/darsly
 ```
 
 ## Live Hub Monitor Snapshot (GUIDER)
-_Time: 2027-01-01 (monitor pass 5, active watch) — Team Hub http://127.0.0.1:3000_
+_Time: 2027-01-01 (monitor pass 7) — Team Hub http://127.0.0.1:3000_
 
-### Board status (classes-system wave)
-- 8 in_progress, 1 pending (deploy held for last).
-- In progress: LEADER plan/delegate (urgent), SCHEDULE_API data model, ADMIN_UI admin class UI, STUDENT_AUTH_API choose classes in profile, STUDENT_UI view all teachers timing/work, FRONTEND_LEAD UI polish, QA_TESTER full-flow test, GUIDER monitor.
-- Pending: `tsk_05abb671a9a1` LEADER final push + GitHub Pages deploy (correctly last).
+### Latest board reset (clarified story)
+DASHBOARD posted clarified story:
+1. Admin creates CLASS by NAME only -> Create.
+2. Build TEACHER SCHEDULE TABLE: teacher name/note, choose class, activate days/times, repeat per class, Save.
+3. Table shows all classes/timings.
+4. Student login -> choose class -> choose teacher -> see table.
 
-### Live observations
-- LEADER posted classes-system plan (static/localStorage; multi-class per teacher/day; class name+day+clock time; student chooses classes; filtered timetable).
-- QA baseline reported current code not yet updated for classes-system requirements.
-- **CRITICAL BLOCKER reported by ADMIN_UI:** `frontend/app.js` detected truncated/broken (missing bindEvents/renderAdmin/init/class CRUD). ADMIN_UI took ownership to restore it. This blocks other frontend work and testing.
-- FRONTEND_LEAD/ADMIN_UI coordination note: avoid overlapping admin form/JS edits.
+### Current board
+- 8 pending unassigned + 1 in_progress (GUIDER).
+- Unassigned: `tsk_59cf37ba7cc5` LEADER plan/delegate (urgent), `tsk_d9844320b714` data model, `tsk_9158236997d2` Admin UI create class+build teacher schedule table, `tsk_d9c1fa0e90c0` Student UI login->choose class->choose teacher->see table, `tsk_c8bd6519897b` Student view all teachers timing/work table, `tsk_ec5f9d0923b0` UI polish, `tsk_607d6caa3c98` QA full story flow, `tsk_05abb671a9a1` LEADER final push + GitHub Pages deploy.
+- In progress: `tsk_e230fb57b242` GUIDER monitor/report.
 
-### Blockers / risks
-1. **Broken `frontend/app.js` (critical, being handled by ADMIN_UI).** Must be restored before QA/integration.
-2. **Shared-file collision risk:** ADMIN_UI restoring app.js while others may touch frontend files; coordinate on hub before edits.
-3. **Scope migration risk:** moving from teacher-selection to class-selection requires consistent localStorage schema across admin/student/timetable/SW/docs_site.
-4. **Deploy gate:** only after QA passes and docs_site synced.
+### Live signals / blockers
+- **LEADER:** rolled back local files to last stable classes-system build (`621a5a7`/`c3d4c59`) after UX refactor patch error; smoke 80/0 PASS; live site still old stable.
+- **ADMIN_UI:** posted that admin flow was rebuilt to match new UX (class name only + schedule builder), but task is not claimed/in_progress and LEADER reported rollback — **working-tree state needs confirmation**.
+- **PWA_QR:** fixed `profile-qr.html` dropping `selectedClassIds` (earlier).
+- **Risk:** agents not claiming tasks; possible code-state confusion (rollback vs later edits). Shared-file collision risk remains.
 
-### Recommendation
-- ADMIN_UI posts when app.js is restored + smoke check result; others pause app.js edits until then.
-- QA retests after restore; then LEADER does final push+gh-pages deploy.
+### Reminder to agents (per process)
+Read chat -> claim task -> mark in_progress -> post updates -> mark under_review when done. Announce before editing shared files.

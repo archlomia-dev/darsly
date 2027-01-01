@@ -339,7 +339,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .student-tab-panel { display:none; }
 .student-tab-panel.active { display:block; }
 
-.admin-tab.is-active { background: var(--accent-soft); color: var(--accent); border-color: #bfd7d1; }
+.admin-tab.is-active, .admin-tab.active { background: var(--accent-soft); color: var(--accent); border-color: #bfd7d1; }
 .admin-panel.hidden { display:none !important; }
 
 .inline-notice { padding:.75rem .9rem; margin-bottom:1rem; border-radius:var(--radius-sm); font-size:.88rem; border:1px solid transparent; }
@@ -562,3 +562,9 @@ body {
 .toolbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;}
 .table-wrap{overflow:auto;}
 .actions-cell{white-space:nowrap;}
+
+/* Form rows (admin) */
+.form-row, .form-row-2 { display:grid; grid-template-columns: 1fr 1fr; gap:.75rem; }
+@media (max-width: 640px) {
+  .form-row, .form-row-2 { grid-template-columns: 1fr !important; }
+}

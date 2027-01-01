@@ -17,6 +17,18 @@
   function $(id){ return document.getElementById(id); }
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function uid(){ return 's_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8); }
+
+  function dbEnabled(){ try { return !!(window.DARSLY_DB && window.DARSLY_DB.enabled && window.DARSLY_DB.enabled()); } catch(e){ return false; } }
+  function dbBase(){ try { return (window.DARSLY_DB && window.DARSLY_DB.base) ? window.DARSLY_DB.base() : ''; } catch(e){ return ''; } }
+  async function dbPost(path, body){
+    var b = dbBase(); if(!b) throw new Error('Shared DB not configured');
+    var res = await fetch(b + path, { method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body: JSON.stringify(body||{}) });
+    var data = await res.json().catch(function(){ return null; });
+    if(!res.ok) throw new Error((data && (data.error||data.message)) || ('Request failed ('+res.status+')'));
+    return data;
+  }
+  function cachePassword(username, password){ try { localStorage.setItem('darsly_student_pw_' + normUser(username), String(password||'')); } catch(e){} }
+  function getCachedPassword(username){ try { return localStorage.getItem('darsly_student_pw_' + normUser(username)) || ''; } catch(e){ return ''; } }
   function normUser(u){ return String(u||'').trim().toLowerCase(); }
   function loadJson(key,fallback){
     try{
@@ -66,6 +78,33 @@
       created_at: a.created_at || new Date().toISOString()
     };
   }
+
+  function getApiBase(){
+    var fromLs = '';
+    try { fromLs = String(localStorage.getItem('darsly_api_base') || localStorage.getItem('darsly_db_api_base') || '').trim(); } catch(e){}
+    var fromDb = '';
+    try { fromDb = (window.DARSLY_DB && window.DARSLY_DB.base) ? window.DARSLY_DB.base() : ''; } catch(e){}
+    return String(fromLs || fromDb || (CFG.apiBase||'') || (CFG.dbApiBase||'') || '').trim().replace(/\/$/,'');
+  }
+  async function apiJson(path, opts){ const base=getApiBase(); if(!base) throw new Error('NO_API'); const res=await fetch(base+path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{})); const data=await res.json().catch(()=>null); if(!res.ok) throw new Error((data&&data.error)||('Request failed '+res.status)); return data; }
+  async function syncProfileToDb(patch){
+    if(!getApiBase()) return { skipped:true };
+    var sess = getSession();
+    var username = (sess && sess.usernameLower) ? sess.usernameLower : '';
+    if(!username) return { skipped:true };
+    var password = getCachedPassword(username);
+    if(!password) { var acc = getCurrentStudent(); password = acc && acc.password ? String(acc.password) : ''; }
+    if(!password) return { skipped:true, reason:'no_password' };
+    var body = Object.assign({ username: username, password: password }, patch||{});
+    var out = await apiJson('/profile', { method:'POST', body: JSON.stringify(body) });
+    if(out && out.user){
+      var map = loadStudentsMap();
+      map[username] = Object.assign({}, map[username]||{}, out.user, {username:username,password:password});
+      saveStudentsMap(map);
+    }
+    return out;
+  }
+
   function loadStudentsMap(){
     var out = {};
     function addRecord(rec){
@@ -110,7 +149,7 @@
   function clearSession(){ try{localStorage.removeItem(SESSION_KEY);}catch(e){} try{sessionStorage.removeItem(SESSION_KEY);}catch(e2){} }
   function getCurrentStudent(){ var sess=getSession(); if(!sess||!sess.usernameLower) return null; return loadStudentsMap()[sess.usernameLower]||null; }
   function isLoggedIn(){ return !!getCurrentStudent(); }
-  function saveCurrentStudent(patch){ var sess=getSession(); if(!sess||!sess.usernameLower) return null; var map=loadStudentsMap(); if(!map[sess.usernameLower]) return null; map[sess.usernameLower]=Object.assign({},map[sess.usernameLower],patch||{}); saveStudentsMap(map); return map[sess.usernameLower]; }
+  function saveCurrentStudent(patch){ var sess=getSession(); if(!sess||!sess.usernameLower) return null; var map=loadStudentsMap(); if(!map[sess.usernameLower]) return null; map[sess.usernameLower]=Object.assign({},map[sess.usernameLower],patch||{}); saveStudentsMap(map); var updated=map[sess.usernameLower]; if(getApiBase() && updated && updated.password){ try { apiJson('/profile', {method:'POST', body: JSON.stringify({username:updated.username, password:updated.password, name:updated.name||'', bio:updated.bio||'', qr_number:updated.qr_number||'', profile_picture_data:updated.profile_picture_data||'', qr_image_data:updated.qr_image_data||'', selectedClassName:updated.selectedClassName||'', selectedTeacherName:updated.selectedTeacherName||''})}).catch(function(e){ console.warn('shared profile sync failed', e); }); } catch(e){ console.warn('shared profile sync failed', e); } } return updated; }
 
   function loadEntries(){
     var raw = loadJson(SCHEDULE_KEY, null);
@@ -189,35 +228,39 @@
     var entries=loadEntries();
     var sel=getSelected();
     var classSel=$('studentClassSelect'); var teacherSel=$('studentTeacherSelect');
-    var currentClass = (classSel && classSel.value) ? String(classSel.value) : '';
-    var currentTeacher = (teacherSel && teacherSel.value) ? String(teacherSel.value) : '';
-    var chosenClass = currentClass || (sel && sel.className) || '';
+    var msgEl=$('studentTeachersMsg') || $('studentSelectionMsg');
+
+    // Preserve current DOM selections (so rerender doesn't reset user choice)
+    var currentClass = classSel ? String(classSel.value||'').trim() : '';
+    var currentTeacher = teacherSel ? String(teacherSel.value||'').trim() : '';
+    var chosenClassVal = currentClass || sel.className || '';
+    var chosenTeacherVal = (opts.classChanged ? '' : (currentTeacher || sel.teacherName || ''));
+
     if(classSel){
-      var classNames=[]; var seen={};
-      entries.forEach(function(e){ var k=String(e.className||'').toLowerCase(); if(!k||seen[k]) return; seen[k]=true; classNames.push(e.className); });
+      var classNames=[]; var seen={}; entries.forEach(function(e){ var k=e.className.toLowerCase(); if(seen[k]) return; seen[k]=true; classNames.push(e.className); });
       var catalog=loadJson(CLASS_CATALOG_KEY,[]); (Array.isArray(catalog)?catalog:[]).forEach(function(c){ var n=String(c.name||'').trim(); var k=n.toLowerCase(); if(n&&!seen[k]){ seen[k]=true; classNames.push(n);} });
       classNames.sort(function(a,b){ return a.localeCompare(b); });
-      classSel.innerHTML='<option value="">Select class...</option>'+classNames.map(function(n){ return '<option value="'+esc(n)+'"'+(String(n).toLowerCase()===String(chosenClass).toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
-      if(chosenClass && !classNames.some(function(n){ return n.toLowerCase()===chosenClass.toLowerCase(); })){
-        var opt=document.createElement('option'); opt.value=chosenClass; opt.textContent=chosenClass; opt.selected=true; classSel.appendChild(opt);
-      }
+      if(chosenClassVal && !classNames.some(function(n){ return n.toLowerCase()===chosenClassVal.toLowerCase(); })){ classNames.unshift(chosenClassVal); }
+      classSel.innerHTML='<option value="">Select class...</option>'+classNames.map(function(n){ return '<option value="'+esc(n)+'"'+(n.toLowerCase()===chosenClassVal.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+      var classMatch = Array.from(classSel.options).find(function(o){ return o.value.toLowerCase()===chosenClassVal.toLowerCase(); });
+      classSel.value = classMatch ? classMatch.value : '';
     }
+
+    var activeClass = classSel ? String(classSel.value||'').trim() : chosenClassVal;
     if(teacherSel){
-      var activeClass = classSel ? String(classSel.value||'') : chosenClass;
       var teachers=[]; var seenT={};
-      entries.forEach(function(e){ if(activeClass && String(e.className||'').toLowerCase()!==activeClass.toLowerCase()) return; var k=String(e.teacherName||'').toLowerCase(); if(!k||seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); });
-      if(!teachers.length && !activeClass){ entries.forEach(function(e){ var k=String(e.teacherName||'').toLowerCase(); if(!k||seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); }); }
+      entries.forEach(function(e){ if(activeClass && e.className.toLowerCase()!==activeClass.toLowerCase()) return; var k=e.teacherName.toLowerCase(); if(seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); });
+      if(!teachers.length && !activeClass){ entries.forEach(function(e){ var k=e.teacherName.toLowerCase(); if(seenT[k]) return; seenT[k]=true; teachers.push(e.teacherName); }); }
       teachers.sort(function(a,b){ return a.localeCompare(b); });
-      var teacherToSelect = opts.classChanged ? '' : (currentTeacher || (sel&&sel.teacherName) || '');
-      teacherSel.innerHTML='<option value="">Select teacher...</option>'+teachers.map(function(n){ return '<option value="'+esc(n)+'"'+(String(n).toLowerCase()===String(teacherToSelect).toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
-      if(teacherToSelect && !teachers.some(function(n){ return n.toLowerCase()===teacherToSelect.toLowerCase(); })){
-        var opt2=document.createElement('option'); opt2.value=teacherToSelect; opt2.textContent=teacherToSelect; opt2.selected=true; teacherSel.appendChild(opt2);
-      }
-      if(opts.classChanged && teachers.length===1){ teacherSel.value = teachers[0]; }
+      if(activeClass && chosenTeacherVal && !teachers.some(function(n){ return n.toLowerCase()===chosenTeacherVal.toLowerCase(); })) chosenTeacherVal = '';
+      teacherSel.innerHTML='<option value="">Select teacher...</option>'+teachers.map(function(n){ return '<option value="'+esc(n)+'"'+(n.toLowerCase()===chosenTeacherVal.toLowerCase()?' selected':'')+'>'+esc(n)+'</option>'; }).join('');
+      var teacherMatch = Array.from(teacherSel.options).find(function(o){ return o.value.toLowerCase()===chosenTeacherVal.toLowerCase(); });
+      teacherSel.value = teacherMatch ? teacherMatch.value : '';
     }
+    if(msgEl){ if(!entries.length && !(Array.isArray(loadJson(CLASS_CATALOG_KEY,[])) && loadJson(CLASS_CATALOG_KEY,[]).length)) { msgEl.textContent='No schedule data yet. Ask admin to add classes/schedule, or import data.'; msgEl.className='muted small'; } else { msgEl.textContent=''; } }
   }
 
-  function saveSelection(){
+  async function saveSelection(){
     var classSel=$('studentClassSelect'); var teacherSel=$('studentTeacherSelect');
     var className=classSel?String(classSel.value||'').trim():'';
     var teacherName=teacherSel?String(teacherSel.value||'').trim():'';
@@ -227,8 +270,15 @@
     if(!acc){ showGlobalMessage('Please sign in again.','error'); showView('studentLoginView'); return; }
     renderMyTimetable();
     setActiveTab('timetable');
-    var status=$('studentTeachersSaveStatus'); if(status){ status.textContent='Saved.'; setTimeout(function(){ status.textContent=''; },2000); }
-    showGlobalMessage('Selection saved. Showing your timetable.','success');
+    var status=$('studentTeachersSaveStatus'); if(status){ status.textContent='Saving...'; }
+    try {
+      await syncProfileToDb({selectedClassName:className, selectedTeacherName:teacherName});
+      if(status){ status.textContent='Saved.'; setTimeout(function(){ status.textContent=''; },2000); }
+      showGlobalMessage(getApiBase() ? 'Selection saved (shared). Showing your timetable.' : 'Selection saved. Showing your timetable.','success');
+    } catch(err) {
+      if(status){ status.textContent='Saved locally'; setTimeout(function(){ status.textContent=''; },2500); }
+      showGlobalMessage('Selection saved on this device, but shared sync failed: ' + (err.message||'error'), 'error');
+    }
   }
 
   function setActiveTab(tab){
@@ -242,6 +292,22 @@
   }
   async function ensureSharedData(){
     try {
+      // Prefer shared Worker API when configured (cross-device GitHub DB)
+      if(getApiBase()){
+        try {
+          const db = await apiJson('/db', {method:'GET'});
+          if(db && Array.isArray(db.classCatalog)) localStorage.setItem(CLASS_CATALOG_KEY, JSON.stringify(db.classCatalog));
+          if(db && Array.isArray(db.schedule)) localStorage.setItem(SCHEDULE_KEY, JSON.stringify(db.schedule));
+          if(db && Array.isArray(db.teachers) && db.teachers.length) localStorage.setItem(TEACHERS_KEY, JSON.stringify(db.teachers));
+          // merge shared users into local map for offline fallback (do not overwrite local password if missing)
+          if(db && Array.isArray(db.users)){
+            var map = loadStudentsMap();
+            db.users.forEach(function(u){ if(!u||!u.username) return; var k=normUser(u.username); var prev=map[k]||{}; map[k]=Object.assign({}, prev, u, {username:k, password: prev.password || u.password || ''}); });
+            saveStudentsMap(map);
+          }
+          return;
+        } catch(e){ console.warn('shared API load failed, falling back', e); }
+      }
       var localScheduleRaw = localStorage.getItem(SCHEDULE_KEY);
       var localCatalogRaw = localStorage.getItem(CLASS_CATALOG_KEY);
       var localSchedule = []; try { localSchedule = localScheduleRaw ? JSON.parse(localScheduleRaw) : []; } catch(e) { localSchedule = []; }
@@ -253,7 +319,6 @@
       const data = await res.json();
       if(data && Array.isArray(data.classCatalog) && data.classCatalog.length) localStorage.setItem(CLASS_CATALOG_KEY, JSON.stringify(data.classCatalog));
       if(data && Array.isArray(data.schedule) && data.schedule.length) localStorage.setItem(SCHEDULE_KEY, JSON.stringify(data.schedule));
-      // also accept legacy keys / alternate names
       if(data && Array.isArray(data.teachers) && data.teachers.length && !localStorage.getItem(TEACHERS_KEY)) localStorage.setItem(TEACHERS_KEY, JSON.stringify(data.teachers));
       var legacy = Array.isArray(data && data.classes) ? data.classes : [];
       if(legacy.length && !localStorage.getItem(LEGACY_CLASSES_KEY) && !(Array.isArray(data.schedule) && data.schedule.length)) localStorage.setItem(LEGACY_CLASSES_KEY, JSON.stringify(legacy));
@@ -272,50 +337,45 @@
     try { setActiveTab((sel && sel.className && sel.teacherName) ? 'timetable' : 'teachers'); } catch(e) { try{ setActiveTab('timetable'); }catch(e2){} }
   }
 
-  function handleRegister(e){
-    e.preventDefault(); setFormError('studentRegisterError','');
-    var form=e.target;
-    var username=normUser(form.username&&form.username.value);
-    var password=String((form.password&&form.password.value)||'');
-    if(!username){ setFormError('studentRegisterError','Username is required.'); return; }
-    if(!/^[a-z0-9._-]{3,30}$/.test(username)){ setFormError('studentRegisterError','Username must be 3-30 chars (letters, numbers, dot, _ or -).'); return; }
-    if(password.length<4){ setFormError('studentRegisterError','Password must be at least 4 characters.'); return; }
-    var map=loadStudentsMap();
-    if(map[username]){ setFormError('studentRegisterError','This username is already taken.'); return; }
-    map[username]={id:uid(),username:username,name:username,password:password,bio:'',qr_number:'',profile_picture_data:'',qr_image_data:'',selectedClassName:'',selectedTeacherName:'',created_at:new Date().toISOString()};
-    var saved = saveStudentsMap(map);
-    var sessionSaved = setSession(username);
-    if(!saved || !sessionSaved){ setFormError('studentRegisterError','Could not save account on this device. Please allow storage/cookies and try again.'); return; }
-    form.reset();
-    showGlobalMessage('Account created. Welcome!','success');
-    loadStudentDashboard();
+  async function handleRegister(e){ e.preventDefault(); setFormError('studentRegisterError',''); var form=e.target; var username=normUser(form.username&&form.username.value); var password=String((form.password&&form.password.value)||''); if(!username){ setFormError('studentRegisterError','Username is required.'); return; } if(!/^[a-z0-9._-]{3,30}$/.test(username)){ setFormError('studentRegisterError','Username must be 3-30 chars (letters, numbers, dot, _ or -).'); return; } if(password.length<4){ setFormError('studentRegisterError','Password must be at least 4 characters.'); return; }
+    try {
+      if(getApiBase()){
+        const out = await apiJson('/register', {method:'POST', body: JSON.stringify({username,password,name:username})});
+        var user = out.user || out;
+        var map=loadStudentsMap(); map[username]=Object.assign({id:uid(),username:username,name:username,password:password,bio:'',qr_number:'',profile_picture_data:'',qr_image_data:'',selectedClassName:'',selectedTeacherName:'',created_at:new Date().toISOString()}, user, {password:password}); saveStudentsMap(map);
+        cachePassword(username,password); setSession(username); form.reset(); showGlobalMessage('Account created (shared). Welcome!','success'); loadStudentDashboard(); return;
+      }
+    } catch(err){ if(String(err && err.message) !== 'NO_API'){ setFormError('studentRegisterError', err.message || 'Register failed.'); return; } }
+    var map=loadStudentsMap(); if(map[username]){ setFormError('studentRegisterError','This username is already taken.'); return; } map[username]={id:uid(),username:username,name:username,password:password,bio:'',qr_number:'',profile_picture_data:'',qr_image_data:'',selectedClassName:'',selectedTeacherName:'',created_at:new Date().toISOString()}; var saved = saveStudentsMap(map); var sessionSaved = setSession(username); cachePassword(username,password); if(!saved || !sessionSaved){ setFormError('studentRegisterError','Could not save account on this device. Please allow storage/cookies and try again.'); return; } form.reset(); showGlobalMessage('Account created. Welcome!','success'); loadStudentDashboard();
   }
-  function handleLogin(e){
-    e.preventDefault(); setFormError('studentLoginError','');
-    var form=e.target;
-    var username=normUser(form.username&&form.username.value);
-    var password=String((form.password&&form.password.value)||'');
-    if(!username||!password){ setFormError('studentLoginError','Username and password are required.'); return; }
-    var map=loadStudentsMap();
-    var acc=map[username];
-    if(!acc){
-      // Helpful message if storage is empty/blocked
-      if(!storageAvailable()) { setFormError('studentLoginError','Storage is blocked on this browser. Allow site storage/cookies, then register again.'); return; }
-      setFormError('studentLoginError','Account not found. Please register first.'); return;
-    }
+  async function handleLogin(e){ e.preventDefault(); setFormError('studentLoginError',''); var form=e.target; var username=normUser(form.username&&form.username.value); var password=String((form.password&&form.password.value)||''); if(!username||!password){ setFormError('studentLoginError','Username and password are required.'); return; }
+    try {
+      if(getApiBase()){
+        const out = await apiJson('/login', {method:'POST', body: JSON.stringify({username,password})});
+        var user = out.user || out;
+        var map=loadStudentsMap(); map[username]=Object.assign({}, map[username]||{}, user, {username:username,password:password}); saveStudentsMap(map);
+        cachePassword(username,password); setSession(username); form.reset(); showGlobalMessage('Signed in (shared).','success'); loadStudentDashboard(); return;
+      }
+    } catch(err){ if(String(err && err.message) !== 'NO_API'){ setFormError('studentLoginError', err.message || 'Login failed.'); return; } }
+    var map=loadStudentsMap(); var acc=map[username]; if(!acc){ if(typeof storageAvailable==='function' && !storageAvailable()) { setFormError('studentLoginError','Storage is blocked on this browser. Allow site storage/cookies, then register again.'); return; } setFormError('studentLoginError','Account not found. Please register first.'); return; }
     if(String(acc.password)!==password){ setFormError('studentLoginError','Incorrect password.'); return; }
-    var sessionSaved = setSession(username);
-    if(!sessionSaved){ setFormError('studentLoginError','Could not save login session. Please allow storage/cookies and try again.'); return; }
-    form.reset();
-    showGlobalMessage('Signed in successfully.','success');
-    loadStudentDashboard();
+    var sessionSaved = setSession(username); cachePassword(username,password); if(!sessionSaved){ setFormError('studentLoginError','Could not save login session. Please allow storage/cookies and try again.'); return; }
+    form.reset(); showGlobalMessage('Signed in successfully.','success'); loadStudentDashboard();
   }
+
   function handleLogout(){ clearSession(); showView('studentLoginView'); showGlobalMessage('You have been logged out.','success'); }
 
-  function handleSaveProfile(e){ e.preventDefault(); setFormError('studentProfileError',''); var form=e.target; var name=String((form.name&&form.name.value)||'').trim(); var bio=String((form.bio&&form.bio.value)||'').trim(); var qrNumber=String((form.qr_number&&form.qr_number.value)||'').trim(); if(!name){ setFormError('studentProfileError','Name is required.'); return; } var acc=saveCurrentStudent({name:name,bio:bio,qr_number:qrNumber}); if(!acc){ setFormError('studentProfileError','Please sign in again.'); showView('studentLoginView'); return; } renderProfile(); var status=$('studentProfileSaveStatus'); if(status){ status.textContent='Saved.'; setTimeout(function(){status.textContent='';},2000);} showGlobalMessage('Profile saved.','success'); }
+  async function handleSaveProfile(e){ e.preventDefault(); setFormError('studentProfileError',''); var form=e.target; var name=String((form.name&&form.name.value)||'').trim(); var bio=String((form.bio&&form.bio.value)||'').trim(); var qrNumber=String((form.qr_number&&form.qr_number.value)||'').trim(); if(!name){ setFormError('studentProfileError','Name is required.'); return; } var acc=saveCurrentStudent({name:name,bio:bio,qr_number:qrNumber}); if(!acc){ setFormError('studentProfileError','Please sign in again.'); showView('studentLoginView'); return; } var status=$('studentProfileSaveStatus'); if(status) status.textContent='Saving...';
+    try {
+      await syncProfileToDb({name:name,bio:bio,qr_number:qrNumber});
+      renderProfile(); if(status){ status.textContent='Saved.'; setTimeout(function(){status.textContent='';},2000);} showGlobalMessage(getApiBase() ? 'Profile saved (shared).' : 'Profile saved.','success');
+    } catch(err) {
+      renderProfile(); if(status){ status.textContent='Saved locally'; setTimeout(function(){status.textContent='';},2500);} showGlobalMessage('Saved on this device, but shared sync failed: ' + (err.message||'error'), 'error');
+    }
+  }
   function readFileAsDataUrl(file,maxBytes){ return new Promise(function(resolve,reject){ if(!file){ reject(new Error('No file')); return; } if(file.size>maxBytes){ reject(new Error('File too large (max 2MB).')); return; } var reader=new FileReader(); reader.onload=function(){ resolve(String(reader.result||'')); }; reader.onerror=function(){ reject(new Error('Could not read file')); }; reader.readAsDataURL(file); }); }
-  async function handlePictureUpload(e){ e.preventDefault(); var status=$('studentPictureStatus'); var input=$('studentPictureInput'); var file=input&&input.files&&input.files[0]; if(!file){ if(status) status.textContent='Choose an image first.'; return; } if(status) status.textContent='Uploading...'; try{ var dataUrl=await readFileAsDataUrl(file,2*1024*1024); saveCurrentStudent({profile_picture_data:dataUrl}); renderProfile(); if(input) input.value=''; if(status) status.textContent='Uploaded.'; showGlobalMessage('Profile picture saved.','success'); }catch(err){ if(status) status.textContent=err.message||'Upload failed.'; } setTimeout(function(){ if(status&&status.textContent==='Uploaded.') status.textContent=''; },2000); }
-  async function handleQrUpload(e){ e.preventDefault(); var status=$('studentQrStatus'); var input=$('studentQrInput'); var file=input&&input.files&&input.files[0]; if(!file){ if(status) status.textContent='Choose an image first.'; return; } if(status) status.textContent='Uploading...'; try{ var dataUrl=await readFileAsDataUrl(file,2*1024*1024); saveCurrentStudent({qr_image_data:dataUrl}); renderProfile(); if(input) input.value=''; if(status) status.textContent='Uploaded.'; showGlobalMessage('QR image saved. You can use it to register presence.','success'); }catch(err){ if(status) status.textContent=err.message||'Upload failed.'; } setTimeout(function(){ if(status&&status.textContent==='Uploaded.') status.textContent=''; },2000); }
+  async function handlePictureUpload(e){ e.preventDefault(); var status=$('studentPictureStatus'); var input=$('studentPictureInput'); var file=input&&input.files&&input.files[0]; if(!file){ if(status) status.textContent='Choose an image first.'; return; } if(status) status.textContent='Uploading...'; try{ var dataUrl=await readFileAsDataUrl(file,2*1024*1024); saveCurrentStudent({profile_picture_data:dataUrl}); try{ await syncProfileToDb({profile_picture_data:dataUrl}); }catch(syncErr){ console.warn('Shared profile picture sync failed', syncErr); } renderProfile(); if(input) input.value=''; if(status) status.textContent='Uploaded.'; showGlobalMessage('Profile picture saved.','success'); }catch(err){ if(status) status.textContent=err.message||'Upload failed.'; } setTimeout(function(){ if(status&&status.textContent==='Uploaded.') status.textContent=''; },2000); }
+  async function handleQrUpload(e){ e.preventDefault(); var status=$('studentQrStatus'); var input=$('studentQrInput'); var file=input&&input.files&&input.files[0]; if(!file){ if(status) status.textContent='Choose an image first.'; return; } if(status) status.textContent='Uploading...'; try{ var dataUrl=await readFileAsDataUrl(file,2*1024*1024); saveCurrentStudent({qr_image_data:dataUrl}); try{ await syncProfileToDb({qr_image_data:dataUrl}); }catch(syncErr){ console.warn('Shared QR sync failed', syncErr); } renderProfile(); if(input) input.value=''; if(status) status.textContent='Uploaded.'; showGlobalMessage('QR image saved. You can use it to register presence.','success'); }catch(err){ if(status) status.textContent=err.message||'Upload failed.'; } setTimeout(function(){ if(status&&status.textContent==='Uploaded.') status.textContent=''; },2000); }
 
   function bindEvents(){
     var navStudentBtn=$('navStudentBtn'); if(navStudentBtn) navStudentBtn.addEventListener('click', function(){ if(isLoggedIn()) loadStudentDashboard(); else showView('studentLoginView'); });

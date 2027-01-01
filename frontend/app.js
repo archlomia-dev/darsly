@@ -145,11 +145,11 @@
 
   function fmtDayTime(day, schedule) {
     const v = (schedule || {})[day];
-    if (!v) return '<span class="time-empty">—</span>';
+    if (!v) return '<span class="time-off">Day off</span>';
     if (v.off) return '<span class="time-off">Day off</span>';
     if (v.start && v.end) return `<span class="time-range">${escapeHtml(v.start)} - ${escapeHtml(v.end)}</span>`;
     if (v.start || v.end) return `<span class="time-range">${escapeHtml(v.start || '?')} - ${escapeHtml(v.end || '?')}</span>`;
-    return '<span class="time-empty">—</span>';
+    return '<span class="time-off">Day off</span>';
   }
 
   function legacySummary(t) {
@@ -278,8 +278,8 @@
     if (cancelBtn) cancelBtn.classList.add('hidden');
     const err = $('teacherFormError');
     if (err) { err.textContent = ''; err.classList.remove('visible'); }
-    // reset day inputs
-    DAYS.forEach(d => setDayInputs(d, {start:'',end:'',off:false}));
+    // reset day inputs (default: day off, admin picks working days)
+    DAYS.forEach(d => setDayInputs(d, {start:'',end:'',off:true}));
   }
 
   function getDayInputs(day) {
@@ -370,7 +370,11 @@
     const schedErr = validateSchedule(schedule);
     if (schedErr) return { ok:false, error:schedErr };
 
-    // allow saving even if all days are empty/off? yes, but warn not necessary; schedule can be empty
+    const hasAny = DAYS.some(d => { const v=schedule[d]||{}; return !v.off && (v.start || v.end); });
+    const hasAnyOffOrEmpty = DAYS.every(d => { const v=schedule[d]||{}; return v.off || (!v.start && !v.end); });
+    if (hasAnyOffOrEmpty && !hasAny) {
+      return { ok:false, error:'Please set working time for at least one day (or uncheck "Day off" and enter start/end times).' };
+    }
     if (editingId) {
       const idx = teachers.findIndex(t => t.id === editingId);
       if (idx === -1) return { ok:false, error:'Teacher not found.' };

@@ -225,11 +225,11 @@
 
     <footer class="app-footer">
       <span>DARSLY</span>
-      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages &middot; v5</span>
+      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages &middot; v6</span>
     </footer>
   </div>
 
-  <script src="./config.js?v=5"></script>
+  <script src="./config.js?v=6"></script>
   <script>
     window.addEventListener('error', function(e){
       var el = document.getElementById('globalMessage');
@@ -240,7 +240,7 @@
       if (el) { el.className = 'global-message global-message-error'; el.textContent = 'Error: ' + ((e.reason && e.reason.message) || e.reason || 'Unknown error'); el.classList.remove('hidden'); }
     });
   </script>
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
   <script>
     // Clear old service workers/caches from previous versions to avoid stale files.
     if ('serviceWorker' in navigator) {

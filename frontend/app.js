@@ -373,7 +373,7 @@
     const hasAny = DAYS.some(d => { const v=schedule[d]||{}; return !v.off && (v.start || v.end); });
     const hasAnyOffOrEmpty = DAYS.every(d => { const v=schedule[d]||{}; return v.off || (!v.start && !v.end); });
     if (hasAnyOffOrEmpty && !hasAny) {
-      return { ok:false, error:'Please set working time for at least one day (or uncheck "Day off" and enter start/end times).' };
+      return { ok:false, error:'Please set working time for at least one day (uncheck "Day off" and enter start/end times).' };
     }
     if (editingId) {
       const idx = teachers.findIndex(t => t.id === editingId);

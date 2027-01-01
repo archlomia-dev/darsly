@@ -225,27 +225,17 @@
 
     <footer class="app-footer">
       <span>DARSLY</span>
-      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages &middot; v6</span>
+      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages</span>
     </footer>
   </div>
 
-  <script src="./config.js?v=6"></script>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
   <script>
-    window.addEventListener('error', function(e){
-      var el = document.getElementById('globalMessage');
-      if (el) { el.className = 'global-message global-message-error'; el.textContent = 'Error: ' + (e.message || 'Unknown error'); el.classList.remove('hidden'); }
-    });
-    window.addEventListener('unhandledrejection', function(e){
-      var el = document.getElementById('globalMessage');
-      if (el) { el.className = 'global-message global-message-error'; el.textContent = 'Error: ' + ((e.reason && e.reason.message) || e.reason || 'Unknown error'); el.classList.remove('hidden'); }
-    });
-  </script>
-  <script src="./app.js?v=6"></script>
-  <script>
-    // Clear old service workers/caches from previous versions to avoid stale files.
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function(regs){ regs.forEach(function(r){ r.unregister(); }); });
-      if (window.caches && caches.keys) { caches.keys().then(function(keys){ keys.forEach(function(k){ caches.delete(k); }); }); }
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
     }
   </script>
 </body>

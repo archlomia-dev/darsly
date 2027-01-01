@@ -287,11 +287,12 @@
     const start = form.querySelector(`[name="${day}_start"]`);
     const end = form.querySelector(`[name="${day}_end"]`);
     const off = form.querySelector(`[name="${day}_off"]`);
-    return {
-      start: start ? start.value : '',
-      end: end ? end.value : '',
-      off: off ? !!off.checked : false
-    };
+    const startVal = start ? start.value : '';
+    const endVal = end ? end.value : '';
+    const offChecked = off ? !!off.checked : false;
+    // If both times are set, treat as working day even if "off" was left checked.
+    const isOff = offChecked && !(startVal && endVal);
+    return { start: startVal, end: endVal, off: isOff };
   }
 
   function setDayInputs(day, v) {
@@ -312,8 +313,8 @@
     const end = form.querySelector(`[name="${day}_end"]`);
     const row = form.querySelector(`.schedule-editor-row[data-day="${day}"]`);
     const isOff = off && off.checked;
-    if (start) { start.disabled = isOff; if (isOff) start.value = ''; }
-    if (end) { end.disabled = isOff; if (isOff) end.value = ''; }
+    if (start) { start.disabled = isOff; }
+    if (end) { end.disabled = isOff; }
     if (row) row.classList.toggle('is-off', isOff);
   }
 
@@ -370,10 +371,9 @@
     const schedErr = validateSchedule(schedule);
     if (schedErr) return { ok:false, error:schedErr };
 
-    const hasAny = DAYS.some(d => { const v=schedule[d]||{}; return !v.off && (v.start || v.end); });
-    const hasAnyOffOrEmpty = DAYS.every(d => { const v=schedule[d]||{}; return v.off || (!v.start && !v.end); });
-    if (hasAnyOffOrEmpty && !hasAny) {
-      return { ok:false, error:'Please set working time for at least one day (uncheck "Day off" and enter start/end times).' };
+    const hasAny = DAYS.some(d => { const v=schedule[d]||{}; return !v.off && v.start && v.end; });
+    if (!hasAny) {
+      return { ok:false, error:'Please set working time for at least one day: uncheck "Day off", then enter start and end time.' };
     }
     if (editingId) {
       const idx = teachers.findIndex(t => t.id === editingId);

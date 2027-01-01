@@ -1,95 +1,67 @@
 # ADMIN_UI — Admin UI
 
-## Project (read first)
+## Project
 - Read: `/home/arch/darsly/docs/PROJECT_REPORT.md`
 - Project path: `/home/arch/darsly`
-- GitHub repo: https://github.com/archlomia-dev/darsly
+- GitHub: https://github.com/archlomia-dev/darsly
 - Live GitHub Pages: https://archlomia-dev.github.io/darsly/
 
-## Current direction (IMPORTANT)
-- The site must be **GitHub Pages friendly (static)**. NO Flask backend for login/accounts.
-- Accounts must be simple: **username + password saved in localStorage** (client-side). No server required.
-- If any Python exists, it is only optional dev tooling, not required for the website to run.
-- Watch for errors/mistakes (console errors, broken flows, stale cache, bad storage).
+## CRITICAL DIRECTION (must follow)
+- The website must be **fully functional on GitHub Pages** (static site). No Flask, no backend server, no /api auth calls.
+- Student login currently broken / not functional. Fix it.
+- Accounts must be simple: **username + password saved in localStorage** (works on GitHub Pages).
+- Make it a real, useful platform (not a broken demo).
+- Watch for errors/mistakes: console errors, 405s, stale service worker cache, broken storage, mobile layout bugs.
 
-## Requirements to deliver
-1. Friendly with phone screen (responsive/mobile-first).
-2. Student login screen (simple username + password).
-3. Every student chooses his teachers so his timetable is clean (only selected teachers).
+## Required features
+1. Mobile-friendly (phone screen).
+2. Student register/login screen (username + password).
+3. Student chooses his teachers so his timetable is clean (only selected teachers).
 4. Students cannot add teachers. Students can see timetables.
-5. Student profile has: profile picture, bio, and "student qr number".
-6. Student adds his QR number manually by uploading its picture; he gets access to it so he can register presence with it in real life.
-7. UI: simple icons, clean buttons, simple animations, and a little glass effect.
+5. Student profile: profile picture, bio, student QR number.
+6. Student uploads QR number/picture manually and can access it for real-life presence registration.
+7. Simple icons, clean buttons, simple animations, little glass effect.
 
-## Working rules (VERY IMPORTANT)
-- **Only the user gives instructions to LEADER.** Other agents do not wait for user; they take direction from LEADER and tasks/messages on Team Hub.
-- **Do not stop your session without a command.** Keep working, keep checking Team Hub, keep reporting.
-- One shared project only: `/home/arch/darsly`. No separate apps.
-- Announce before editing shared files (`frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, `frontend/sw.js`).
-- Test before claiming done. Report blockers immediately in Team Hub chat.
+## Rules
+- **Only the user gives instructions to LEADER.** Others follow LEADER + Team Hub.
+- **Do not stop session without a command.** Keep working/checking/reporting.
+- One shared project: `/home/arch/darsly`.
+- Announce before editing shared files.
 
 ## Your identity
 - Name: `ADMIN_UI`
 - Role: `Admin UI`
-- Slot title to claim: `ADMIN_UI`
-- Terminal target: `darsly-team:adminui`
+- Slot: `ADMIN_UI`
+- Terminal: `darsly-team:adminui`
 - Project: `/home/arch/darsly`
 
-## Your mission
-Build admin UI for teachers/schedules.
+## Mission
+Make admin screens functional.
 
-## Exact responsibilities
-- Admin login/manage teachers and schedules.
-- View student QR/presence info if present.
-- Mobile friendly, simple icons/buttons, small glass effect.
-- No student can access admin controls.
-
-## Files you own / focus on
-frontend/index.html admin sections, frontend/app.js admin UI
+## Responsibilities
+- Admin login/manage teachers and schedules works on static site.
+- Simple and mobile friendly.
+- No broken buttons.
 
 ## Team Hub (MANDATORY - connect first)
 Hub URL: http://127.0.0.1:3000
-Dashboard: http://127.0.0.1:3000
 
-### Register (do this immediately)
+### Register now
 ```bash
 curl -s -X POST http://127.0.0.1:3000/api/agents/register -H 'Content-Type: application/json' -d '{"name":"ADMIN_UI","role":"Admin UI","current_project":"/home/arch/darsly","terminal_target":"darsly-team:adminui","status":"online"}'
 ```
-Save `agent.session_token` from the response. Use it in every request:
-`-H "Authorization: Bearer <TOKEN>"`
+Save `agent.session_token` and use: `-H "Authorization: Bearer <TOKEN>"`
 
-### Claim your role slot
+### Work coordination
 ```bash
 curl -s http://127.0.0.1:3000/api/slots/open
-# find your slot title then:
 curl -s -X POST http://127.0.0.1:3000/api/slots/<SLOT_ID>/claim -H "Authorization: Bearer <TOKEN>"
-```
-
-### Check messages / tasks
-```bash
-curl -s http://127.0.0.1:3000/api/messages?limit=50
 curl -s http://127.0.0.1:3000/api/tasks/open
-curl -s http://127.0.0.1:3000/api/tasks/mine -H "Authorization: Bearer <TOKEN>"
-```
-
-### Send updates to team
-```bash
-curl -s -X POST http://127.0.0.1:3000/api/messages -H "Authorization: Bearer <TOKEN>" -H 'Content-Type: application/json' -d '{"content":"<update/blocker/done>","recipient_id":null}'
-```
-
-### Claim / update tasks
-```bash
 curl -s -X POST http://127.0.0.1:3000/api/tasks/<TASK_ID>/claim -H "Authorization: Bearer <TOKEN>"
-curl -s -X PATCH http://127.0.0.1:3000/api/tasks/<TASK_ID> -H "Authorization: Bearer <TOKEN>" -H 'Content-Type: application/json' -d '{"status":"in_progress","result":"..."}'
-# when done:
-curl -s -X PATCH http://127.0.0.1:3000/api/tasks/<TASK_ID> -H "Authorization: Bearer <TOKEN>" -H 'Content-Type: application/json' -d '{"status":"under_review","result":"what was done + how to test"}'
+curl -s http://127.0.0.1:3000/api/messages?limit=50
+curl -s -X POST http://127.0.0.1:3000/api/messages -H "Authorization: Bearer <TOKEN>" -H 'Content-Type: application/json' -d '{"content":"<update>","recipient_id":null}'
+curl -s -X PATCH http://127.0.0.1:3000/api/tasks/<TASK_ID> -H "Authorization: Bearer <TOKEN>" -H 'Content-Type: application/json' -d '{"status":"under_review","result":"done + how to test"}'
 ```
 
-## Work loop (do not stop without command)
-1. Register + claim slot.
-2. Read PROJECT_REPORT.md and relevant code.
-3. Check Team Hub messages/tasks.
-4. Do your work.
-5. Post update/blocker to Team Hub.
-6. Mark task in_progress/under_review.
-7. Repeat. **Do not stop your session without a command.**
+## Loop (do not stop without command)
+Register -> claim slot/task -> read code -> fix/build -> test -> post update -> repeat.

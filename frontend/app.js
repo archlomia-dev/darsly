@@ -113,9 +113,11 @@
   }
 
   function saveTeachers(list) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.map(t => ({
-      id: t.id, name: t.name, notes: t.notes || '', schedule: serializeSchedule(t.schedule)
-    }))));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.map(t => ({
+        id: t.id, name: t.name, notes: t.notes || '', schedule: serializeSchedule(t.schedule)
+      }))));
+    } catch (e) { console.warn('Could not save teachers:', e); }
   }
 
   function serializeSchedule(schedule) {
@@ -159,8 +161,14 @@
   let teachers = loadTeachers();
   let editingId = null;
 
-  function isAdmin() { return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1'; }
-  function setAdmin(v) { if (v) sessionStorage.setItem(ADMIN_SESSION_KEY)='1'; else sessionStorage.removeItem(ADMIN_SESSION_KEY); }
+  function isAdmin() { try { return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1'; } catch { return window.__darsly_admin === true; } }
+  function setAdmin(v) {
+    window.__darsly_admin = !!v;
+    try {
+      if (v) sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
+      else sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    } catch (e) { /* storage blocked */ }
+  }
 
   // ---------- routing/views ----------
   function showView(name) {
@@ -466,6 +474,49 @@
       });
       showMessage('All days cleared.', 'success');
     });
+
+    const exportBtn = $('exportTeachersBtn');
+    if (exportBtn) exportBtn.addEventListener('click', () => {
+      const data = JSON.stringify(teachers.map(t => ({ id: t.id, name: t.name, notes: t.notes || '', schedule: serializeSchedule(t.schedule) })), null, 2);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'darsly-teachers.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      showMessage('Teachers exported.', 'success');
+    });
+
+    const importBtn = $('importTeachersBtn');
+    const importFile = $('importTeachersFile');
+    if (importBtn && importFile) {
+      importBtn.addEventListener('click', () => importFile.click());
+      importFile.addEventListener('change', async () => {
+        const file = importFile.files && importFile.files[0];
+        importFile.value = '';
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (!Array.isArray(parsed)) throw new Error('JSON must be an array');
+          const imported = parsed.map(normalizeTeacher).filter(Boolean);
+          if (imported.length === 0) { showMessage('No valid teachers found in file.', 'error'); return; }
+          const replace = confirm(`Import ${imported.length} teacher(s).\n\nOK = replace current list.\nCancel = merge (add/update by id).`);
+          if (replace) {
+            teachers = imported;
+          } else {
+            const byId = new Map(teachers.map(t => [t.id, t]));
+            imported.forEach(t => { byId.set(t.id, t); });
+            teachers = Array.from(byId.values());
+          }
+          saveTeachers(teachers);
+          renderAll();
+          showMessage(`Imported ${imported.length} teacher(s).`, 'success');
+        } catch (err) {
+          showMessage('Import failed: ' + (err && err.message ? err.message : 'invalid file'), 'error');
+        }
+      });
+    }
   }
 
   // ---------- init ----------

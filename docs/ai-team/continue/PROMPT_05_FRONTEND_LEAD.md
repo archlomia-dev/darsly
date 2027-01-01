@@ -19,6 +19,13 @@
 5. **Student read-only:** student can also view all teachers timing/work table (read-only). Students cannot add teachers/classes.
 6. Keep mobile-friendly UI with simple icons, clean buttons, simple animations, little glass effect.
 7. Keep student login/profile/QR working (simple localStorage, GitHub Pages static).
+
+## LATEST USER UPDATES (important)
+- **URGENT:** Student login is broken (can't log in). Fix root cause.
+- **Data in GitHub, not PC cache:** GitHub Pages is static/no writable DB. Practical approach: keep shared classes/teachers/schedule in a repo data file (e.g. `frontend/data.json` or JS data) that site reads; add admin **Export/Import JSON** so data can be saved and committed to GitHub. No secrets/tokens in frontend. Student personal session/selection may stay in localStorage.
+- **Day off must NOT appear** in tables.
+- **Better theme + some effects/animations**, but don't change too much.
+- **Agents are free** to create tasks or do any useful hard work (still coordinate in chat and mark task status).
 ## Working rules (VERY IMPORTANT)
 - **Only the user gives instructions to LEADER.** Others follow LEADER + Team Hub.
 - **Do not stop session without a command.** Keep working/checking/reporting.

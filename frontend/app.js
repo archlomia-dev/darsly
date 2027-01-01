@@ -98,6 +98,64 @@
   let schedule=loadSchedule();
   function refresh(){ classCatalog=loadClassCatalog(); schedule=loadSchedule(); }
 
+  // ---------- Shared repo data (GitHub Pages static-safe) ----------
+  // Shared schedule is stored in frontend/data.json (commit to GitHub to publish).
+  // Admin can Export JSON and commit it. Student personal session stays localStorage.
+  async function loadSharedData(){
+    try {
+      const res = await fetch('./data.json', { cache: 'no-store' });
+      if(!res.ok) return null;
+      const data = await res.json();
+      return (data && typeof data === 'object') ? data : null;
+    } catch(e) { return null; }
+  }
+  function hasLocalSharedData(){
+    try { return !!(localStorage.getItem(TEACHERS_KEY) || localStorage.getItem(CLASS_CATALOG_KEY) || localStorage.getItem(SCHEDULE_KEY)); }
+    catch(e) { return false; }
+  }
+  function applySharedData(data){
+    if(!data || typeof data !== 'object') return false;
+    const classCatalog = Array.isArray(data.classCatalog) ? data.classCatalog : (Array.isArray(data.classNames) ? data.classNames : []);
+    const teachers = Array.isArray(data.teachers) ? data.teachers : [];
+    const schedule = Array.isArray(data.schedule) ? data.schedule : (Array.isArray(data.classes) ? data.classes : []);
+    if(teachers.length) saveTeachers(teachers.map(normalizeTeacher).filter(Boolean));
+    if(classCatalog.length) saveClassCatalog(classCatalog.map(c=>({id:String(c.id||uid('cls_')), name:String(c.name||c.className||'').trim()})).filter(c=>c.name));
+    if(schedule.length) saveSchedule(schedule.map(normalizeClass).filter(Boolean));
+    return !!(teachers.length || classCatalog.length || schedule.length);
+  }
+  function exportSharedData(){
+    return JSON.stringify({
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      classCatalog: loadClassCatalog(),
+      teachers: loadTeachers(),
+      schedule: loadSchedule()
+    }, null, 2);
+  }
+  function downloadExport(){
+    const json = exportSharedData();
+    const blob = new Blob([json], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'darsly-data.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+    return json;
+  }
+  async function importSharedDataFromFile(file){
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if(!data || typeof data !== 'object') throw new Error('Invalid JSON file');
+    const classCatalog = Array.isArray(data.classCatalog) ? data.classCatalog : (Array.isArray(data.classNames) ? data.classNames : []);
+    const teachers = Array.isArray(data.teachers) ? data.teachers : [];
+    const schedule = Array.isArray(data.schedule) ? data.schedule : (Array.isArray(data.classes) ? data.classes : []);
+    if(Array.isArray(data.teachers)) saveTeachers(teachers.map(normalizeTeacher).filter(Boolean));
+    if(classCatalog.length || Array.isArray(data.classCatalog) || Array.isArray(data.classNames)) saveClassCatalog(classCatalog.map(c=>({id:String(c.id||uid('cls_')), name:String(c.name||c.className||'').trim()})).filter(c=>c.name));
+    if(schedule.length || Array.isArray(data.schedule) || Array.isArray(data.classes)) saveSchedule(schedule.map(normalizeClass).filter(Boolean));
+    refresh(); renderPublic(); renderAdmin();
+    return true;
+  }
+
   function isAdmin(){ try{ return sessionStorage.getItem(ADMIN_SESSION_KEY)==='1'; }catch{ return window.__darsly_admin===true; } }
   function setAdmin(v){ window.__darsly_admin=!!v; try{ if(v) sessionStorage.setItem(ADMIN_SESSION_KEY,'1'); else sessionStorage.removeItem(ADMIN_SESSION_KEY);}catch{} }
   function showMessage(text,type){ const el=$('globalMessage'); if(!el) return; el.textContent=text; el.className='global-message '+(type==='error'?'global-message-error':'global-message-success'); el.classList.remove('hidden'); clearTimeout(showMessage._t); showMessage._t=setTimeout(()=>el.classList.add('hidden'),3200); }
@@ -108,7 +166,7 @@
   function renderPublic(){
     refresh(); const body=$('publicClassesBody'); if(!body) return;
     const q=String(($('publicSearch')&&$('publicSearch').value)||'').trim().toLowerCase();
-    let list=sortEntries(schedule);
+    let list=sortEntries(schedule).filter(e=>!e.off);
     if(q) list=list.filter(e=>`${e.className} ${e.teacherName} ${e.note} ${DAY_LABELS[e.day]||e.day} ${e.startTime} ${e.endTime}`.toLowerCase().includes(q));
     const count=$('publicCount'); if(count) count.textContent=list.length+(list.length===1?' entry':' entries');
     if(!list.length){ body.innerHTML='<tr><td colspan="4" class="empty-cell">No schedule entries yet.</td></tr>'; return; }
@@ -183,7 +241,7 @@
   function renderAdminTable(){
     refresh(); const body=$('adminClassesBody'); if(!body) return;
     const q=String(($('adminClassSearch')&&$('adminClassSearch').value)||'').trim().toLowerCase();
-    let list=sortEntries(schedule);
+    let list=sortEntries(schedule).filter(e=>!e.off);
     if(q) list=list.filter(e=>`${e.day} ${DAY_LABELS[e.day]} ${e.teacherName} ${e.note} ${e.className} ${e.startTime} ${e.endTime}`.toLowerCase().includes(q));
     const count=$('adminClassCount'); if(count) count.textContent=list.length+(list.length===1?' entry':' entries');
     if(!list.length){ body.innerHTML='<tr><td colspan="5" class="empty-cell">No schedule entries yet.</td></tr>'; return; }
@@ -233,11 +291,61 @@
     const tabStud=$('adminTabStudents'); if(tabStud) tabStud.addEventListener('click', ()=>showAdminPanel('students'));
     const refreshStudents=$('refreshStudentsBtn'); if(refreshStudents) refreshStudents.addEventListener('click', renderAdminStudents);
     const studentSearch=$('adminStudentSearch'); if(studentSearch) studentSearch.addEventListener('input', renderAdminStudents);
+    const exportBtn=$('exportDataBtn'); if(exportBtn) exportBtn.addEventListener('click', exportData);
+    const importBtn=$('importDataBtn'); const importFile=$('importDataFile');
+    if(importBtn && importFile){ importBtn.addEventListener('click', ()=>importFile.click()); importFile.addEventListener('change', ()=>{ if(importFile.files&&importFile.files[0]){ importDataFile(importFile.files[0]); importFile.value=''; } }); }
+  }
+
+  async function loadSharedData(){
+    // If no local data, seed from repo data.json (shared on GitHub)
+    try {
+      const hasLocal = !!localStorage.getItem(SCHEDULE_KEY) || !!localStorage.getItem(CLASS_CATALOG_KEY);
+      if (hasLocal) return;
+      const res = await fetch('./data.json', {cache:'no-store'});
+      if(!res.ok) return;
+      const data = await res.json();
+      if(data && Array.isArray(data.classCatalog)) saveClassCatalog(data.classCatalog.map(c=>({id:String(c.id||uid('cls_')),name:String(c.name||'').trim()})).filter(c=>c.name));
+      if(data && Array.isArray(data.schedule)) saveSchedule(data.schedule.map(e=>normalizeEntry(e)).filter(Boolean));
+    } catch(e) { /* ignore */ }
+  }
+
+  function exportData(){
+    refresh();
+    const data = { version:1, exportedAt:new Date().toISOString(), classCatalog: classCatalog, schedule: schedule.filter(e=>e && (e.startTime||e.off)) };
+    const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'darsly-data.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+    showMessage('Data exported. Commit frontend/data.json to GitHub to share it.', 'success');
+  }
+
+  function importDataFile(file){
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(){
+      try {
+        const data = JSON.parse(String(reader.result||''));
+        const cat = Array.isArray(data.classCatalog) ? data.classCatalog : (Array.isArray(data.classes) ? [] : []);
+        const sched = Array.isArray(data.schedule) ? data.schedule : (Array.isArray(data.classes) ? data.classes : []);
+        if(Array.isArray(cat) && cat.length) saveClassCatalog(cat.map(c=>({id:String(c.id||uid('cls_')),name:String(c.name||c.className||'').trim()})).filter(c=>c.name));
+        if(Array.isArray(sched)) saveSchedule(sched.map(e=>normalizeEntry(e)).filter(Boolean));
+        // also merge catalog names from schedule
+        const merged = loadClassCatalog(); const names=new Map(merged.map(c=>[c.name.toLowerCase(),c]));
+        loadSchedule().forEach(e=>{ if(e.className && !names.has(e.className.toLowerCase())){ merged.push({id:uid('cls_'),name:e.className}); names.set(e.className.toLowerCase(),true);} });
+        saveClassCatalog(merged);
+        renderAdmin(); renderPublic();
+        showMessage('Data imported.', 'success');
+      } catch(err) { showMessage('Invalid JSON file.', 'error'); }
+    };
+    reader.readAsText(file);
   }
 
   function init(){
-    bind(); renderPublic();
-    window.DARSLY_APP = { getClasses: function(){ refresh(); return sortEntries(schedule).map(e=>({id:e.id, classId:e.classId, className:e.className, teacherId:e.teacherId, teacherName:e.teacherName, day:e.day, startTime:e.startTime, endTime:e.endTime, off:e.off, note:e.note})); }, getClassCatalog: function(){ refresh(); return classCatalog.slice(); }, getTeachers: function(){ refresh(); const map={}; schedule.forEach(e=>{ const k=e.teacherName.toLowerCase(); if(!map[k]) map[k]={id:e.teacherId||k,name:e.teacherName,notes:e.note||''}; }); return Object.values(map); }, refresh: function(){ renderPublic(); }, days:DAYS.slice(), dayLabels:DAY_LABELS };
+    bind();
+    loadSharedData().then(function(){ refresh(); renderPublic(); if(isAdmin()) renderAdmin(); }).catch(function(){ renderPublic(); });
+    window.DARSLY_APP = { getClasses: function(){ refresh(); return sortEntries(schedule).filter(e=>!e.off).map(e=>({id:e.id, classId:e.classId, className:e.className, teacherId:e.teacherId, teacherName:e.teacherName, day:e.day, startTime:e.startTime, endTime:e.endTime, off:e.off, note:e.note})); }, getClassCatalog: function(){ refresh(); return classCatalog.slice(); }, getTeachers: function(){ refresh(); const map={}; schedule.forEach(e=>{ const k=e.teacherName.toLowerCase(); if(!map[k]) map[k]={id:e.teacherId||k,name:e.teacherName,notes:e.note||''}; }); return Object.values(map); }, refresh: function(){ renderPublic(); }, days:DAYS.slice(), dayLabels:DAY_LABELS };
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

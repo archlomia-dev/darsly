@@ -1,4 +1,4 @@
-const CACHE_NAME = 'darsly-v13';
+const CACHE_NAME = 'darsly-v14';
 const SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const SHELL = [
   './student.js',
   './config.js',
   './manifest.json',
+  './data.json',
   './assets/icon.svg',
   './presence.html',
   './profile-qr.html'

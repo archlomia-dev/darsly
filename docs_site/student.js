@@ -5,6 +5,7 @@
   'use strict';
   var CFG = window.DARSLY_CONFIG || {};
   var STUDENTS_KEY = 'darsly_students_v1';
+  var ACCOUNTS_KEY = (CFG.accountsKey || 'darsly_accounts_v1');
   var SESSION_KEY = CFG.sessionKey || 'darsly_student_session_v1';
   var SCHEDULE_KEY = 'darsly_schedule_v1';
   var LEGACY_CLASSES_KEY = 'darsly_classes_v1';
@@ -17,8 +18,28 @@
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function uid(){ return 's_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8); }
   function normUser(u){ return String(u||'').trim().toLowerCase(); }
-  function loadJson(key,fallback){ try{ var v=JSON.parse(localStorage.getItem(key)||'null'); return v==null?fallback:v; }catch(e){ return fallback; } }
-  function saveJson(key,val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
+  function loadJson(key,fallback){
+    try{
+      var raw = localStorage.getItem(key);
+      if(raw==null){ try{ raw = sessionStorage.getItem(key); }catch(e2){} }
+      var v = JSON.parse(raw||'null');
+      return v==null?fallback:v;
+    }catch(e){
+      try{ var v2=JSON.parse(sessionStorage.getItem(key)||'null'); return v2==null?fallback:v2; }catch(e3){ return fallback; }
+    }
+  }
+  function saveJson(key,val){
+    var raw = JSON.stringify(val);
+    try { localStorage.setItem(key, raw); return true; }
+    catch(e){
+      // Fallback: try sessionStorage so login still works in restricted contexts
+      try { sessionStorage.setItem(key, raw); return true; } catch(e2) {}
+      return false;
+    }
+  }
+  function storageAvailable(){
+    try{ var k='__darsly_test__'; localStorage.setItem(k,'1'); localStorage.removeItem(k); return true; }catch(e){ return false; }
+  }
   function normDay(d){ var s=String(d||'').trim(); var hit=DAYS.find(function(x){ return x.toLowerCase()===s.slice(0,3).toLowerCase(); }); return hit||'Sun'; }
   function normTime(v){ var s=String(v||'').trim(); var m=s.match(/^(\d{1,2}):(\d{2})$/); if(!m) return ''; var hh=('0'+Math.min(23,parseInt(m[1],10))).slice(-2); var mm=('0'+Math.min(59,parseInt(m[2],10))).slice(-2); return hh+':'+mm; }
   function dayIndex(d){ var i=DAYS.indexOf(d); return i===-1?99:i; }
@@ -26,10 +47,25 @@
   function fmtTime(e){ if(e.off) return 'Day off'; if(e.startTime&&e.endTime) return e.startTime+' - '+e.endTime; if(e.startTime) return e.startTime; return '—'; }
 
   function loadStudentsMap(){ var map=loadJson(STUDENTS_KEY,{}); return (map && typeof map==='object' && !Array.isArray(map)) ? map : {}; }
-  function saveStudentsMap(map){ saveJson(STUDENTS_KEY,map||{}); }
-  function getSession(){ var s=loadJson(SESSION_KEY,null); if(!s) return null; if(typeof s==='string') return {usernameLower:normUser(s)}; if(s.usernameLower) return {usernameLower:normUser(s.usernameLower)}; if(s.username) return {usernameLower:normUser(s.username)}; return null; }
-  function setSession(usernameLower){ if(!usernameLower){ try{localStorage.removeItem(SESSION_KEY);}catch(e){} return; } saveJson(SESSION_KEY,{usernameLower:normUser(usernameLower)}); }
-  function clearSession(){ try{localStorage.removeItem(SESSION_KEY);}catch(e){} }
+  function saveStudentsMap(map){ return saveJson(STUDENTS_KEY,map||{}); }
+  function getSession(){
+    var s=loadJson(SESSION_KEY,null);
+    // Also check sessionStorage fallback
+    if(!s){ try{ s=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null'); }catch(e){ s=null; } }
+    if(!s) return null;
+    if(typeof s==='string') return {usernameLower:normUser(s)};
+    if(s.usernameLower) return {usernameLower:normUser(s.usernameLower)};
+    if(s.username) return {usernameLower:normUser(s.username)};
+    return null;
+  }
+  function setSession(usernameLower){
+    if(!usernameLower){
+      try{localStorage.removeItem(SESSION_KEY);}catch(e){} try{sessionStorage.removeItem(SESSION_KEY);}catch(e2){}
+      return true;
+    }
+    return saveJson(SESSION_KEY,{usernameLower:normUser(usernameLower)});
+  }
+  function clearSession(){ try{localStorage.removeItem(SESSION_KEY);}catch(e){} try{sessionStorage.removeItem(SESSION_KEY);}catch(e2){} }
   function getCurrentStudent(){ var sess=getSession(); if(!sess||!sess.usernameLower) return null; return loadStudentsMap()[sess.usernameLower]||null; }
   function isLoggedIn(){ return !!getCurrentStudent(); }
   function saveCurrentStudent(patch){ var sess=getSession(); if(!sess||!sess.usernameLower) return null; var map=loadStudentsMap(); if(!map[sess.usernameLower]) return null; map[sess.usernameLower]=Object.assign({},map[sess.usernameLower],patch||{}); saveStudentsMap(map); return map[sess.usernameLower]; }
@@ -45,6 +81,7 @@
     // fill names from catalog/teachers if missing
     var catalog=loadJson(CLASS_CATALOG_KEY,[]); var cmap={}; (Array.isArray(catalog)?catalog:[]).forEach(function(c){ cmap[String(c.id)]=c.name; });
     list=list.map(function(e){ if(!e.className && e.classId && cmap[e.classId]) e.className=cmap[e.classId]; return e; });
+    list = list.filter(function(e){ return !e.off; });
     list.sort(function(a,b){ return dayIndex(a.day)-dayIndex(b.day)||timeToMin(a.startTime)-timeToMin(b.startTime)||a.teacherName.localeCompare(b.teacherName)||a.className.localeCompare(b.className); });
     return list;
   }
@@ -84,7 +121,7 @@
 
   function renderMyTimetable(){
     var sel=getSelected();
-    var list=loadEntries();
+    var list=loadEntries().filter(function(e){ return !e.off; });
     if(sel.className) list=list.filter(function(e){ return e.className.toLowerCase()===sel.className.toLowerCase(); });
     if(sel.teacherName) list=list.filter(function(e){ return e.teacherName.toLowerCase()===sel.teacherName.toLowerCase(); });
     if(!sel.className && !sel.teacherName) list=[];
@@ -144,8 +181,44 @@
   }
   function loadStudentDashboard(){ if(!isLoggedIn()){ showView('studentLoginView'); return; } showView('studentAppView'); renderProfile(); renderSelection(); renderMyTimetable(); renderAllClasses(); }
 
-  function handleRegister(e){ e.preventDefault(); setFormError('studentRegisterError',''); var form=e.target; var username=normUser(form.username&&form.username.value); var password=String((form.password&&form.password.value)||''); if(!username){ setFormError('studentRegisterError','Username is required.'); return; } if(!/^[a-z0-9._-]{3,30}$/.test(username)){ setFormError('studentRegisterError','Username must be 3-30 chars (letters, numbers, dot, _ or -).'); return; } if(password.length<4){ setFormError('studentRegisterError','Password must be at least 4 characters.'); return; } var map=loadStudentsMap(); if(map[username]){ setFormError('studentRegisterError','This username is already taken.'); return; } map[username]={id:uid(),username:username,name:username,password:password,bio:'',qr_number:'',profile_picture_data:'',qr_image_data:'',selectedClassName:'',selectedTeacherName:'',created_at:new Date().toISOString()}; saveStudentsMap(map); setSession(username); form.reset(); showGlobalMessage('Account created. Welcome!','success'); loadStudentDashboard(); }
-  function handleLogin(e){ e.preventDefault(); setFormError('studentLoginError',''); var form=e.target; var username=normUser(form.username&&form.username.value); var password=String((form.password&&form.password.value)||''); if(!username||!password){ setFormError('studentLoginError','Username and password are required.'); return; } var map=loadStudentsMap(); var acc=map[username]; if(!acc || String(acc.password)!==password){ setFormError('studentLoginError','Incorrect username or password.'); return; } setSession(username); form.reset(); showGlobalMessage('Signed in successfully.','success'); loadStudentDashboard(); }
+  function handleRegister(e){
+    e.preventDefault(); setFormError('studentRegisterError','');
+    var form=e.target;
+    var username=normUser(form.username&&form.username.value);
+    var password=String((form.password&&form.password.value)||'');
+    if(!username){ setFormError('studentRegisterError','Username is required.'); return; }
+    if(!/^[a-z0-9._-]{3,30}$/.test(username)){ setFormError('studentRegisterError','Username must be 3-30 chars (letters, numbers, dot, _ or -).'); return; }
+    if(password.length<4){ setFormError('studentRegisterError','Password must be at least 4 characters.'); return; }
+    var map=loadStudentsMap();
+    if(map[username]){ setFormError('studentRegisterError','This username is already taken.'); return; }
+    map[username]={id:uid(),username:username,name:username,password:password,bio:'',qr_number:'',profile_picture_data:'',qr_image_data:'',selectedClassName:'',selectedTeacherName:'',created_at:new Date().toISOString()};
+    var saved = saveStudentsMap(map);
+    var sessionSaved = setSession(username);
+    if(!saved || !sessionSaved){ setFormError('studentRegisterError','Could not save account on this device. Please allow storage/cookies and try again.'); return; }
+    form.reset();
+    showGlobalMessage('Account created. Welcome!','success');
+    loadStudentDashboard();
+  }
+  function handleLogin(e){
+    e.preventDefault(); setFormError('studentLoginError','');
+    var form=e.target;
+    var username=normUser(form.username&&form.username.value);
+    var password=String((form.password&&form.password.value)||'');
+    if(!username||!password){ setFormError('studentLoginError','Username and password are required.'); return; }
+    var map=loadStudentsMap();
+    var acc=map[username];
+    if(!acc){
+      // Helpful message if storage is empty/blocked
+      if(!storageAvailable()) { setFormError('studentLoginError','Storage is blocked on this browser. Allow site storage/cookies, then register again.'); return; }
+      setFormError('studentLoginError','Account not found. Please register first.'); return;
+    }
+    if(String(acc.password)!==password){ setFormError('studentLoginError','Incorrect password.'); return; }
+    var sessionSaved = setSession(username);
+    if(!sessionSaved){ setFormError('studentLoginError','Could not save login session. Please allow storage/cookies and try again.'); return; }
+    form.reset();
+    showGlobalMessage('Signed in successfully.','success');
+    loadStudentDashboard();
+  }
   function handleLogout(){ clearSession(); showView('studentLoginView'); showGlobalMessage('You have been logged out.','success'); }
 
   function handleSaveProfile(e){ e.preventDefault(); setFormError('studentProfileError',''); var form=e.target; var name=String((form.name&&form.name.value)||'').trim(); var bio=String((form.bio&&form.bio.value)||'').trim(); var qrNumber=String((form.qr_number&&form.qr_number.value)||'').trim(); if(!name){ setFormError('studentProfileError','Name is required.'); return; } var acc=saveCurrentStudent({name:name,bio:bio,qr_number:qrNumber}); if(!acc){ setFormError('studentProfileError','Please sign in again.'); showView('studentLoginView'); return; } renderProfile(); var status=$('studentProfileSaveStatus'); if(status){ status.textContent='Saved.'; setTimeout(function(){status.textContent='';},2000);} showGlobalMessage('Profile saved.','success'); }
@@ -160,13 +233,22 @@
     var loginForm=$('studentLoginForm'); if(loginForm) loginForm.addEventListener('submit', handleLogin);
     var regForm=$('studentRegisterForm'); if(regForm) regForm.addEventListener('submit', handleRegister);
     var logoutBtn=$('studentLogoutBtn'); if(logoutBtn) logoutBtn.addEventListener('click', handleLogout);
-    document.querySelectorAll('.student-tab[data-student-tab]').forEach(function(btn){ btn.addEventListener('click', function(){ var tab=btn.getAttribute('data-student-tab'); setActiveTab(tab); if(tab==='timetable') renderMyTimetable(); if(tab==='teachers') renderSelection(); if(tab==='all') renderAllClasses(); if(tab==='profile') renderProfile(); }); });
+    function renderSelectionUI(){ if(typeof renderSelection==='function') return renderSelection(); if(typeof renderClassSelection==='function') return renderClassSelection(); if(typeof renderTeacherSelection==='function') return renderTeacherSelection(); }
+    function renderAllUI(){ if(typeof renderAllClasses==='function') return renderAllClasses(); if(typeof renderAllTeachers==='function') return renderAllTeachers(); }
+    function renderMyUI(){ if(typeof renderMyTimetable==='function') return renderMyTimetable(); if(typeof renderTimetable==='function') return renderTimetable(); }
+    function saveSelectionUI(){ if(typeof saveSelection==='function') return saveSelection(); if(typeof saveSelectedClasses==='function') return saveSelectedClasses(); if(typeof handleSaveClasses==='function') return handleSaveClasses(); }
+    document.querySelectorAll('.student-tab[data-student-tab]').forEach(function(btn){
+      btn.addEventListener('click', function(){ var tab=btn.getAttribute('data-student-tab'); setActiveTab(tab); if(tab==='timetable') renderMyUI(); if(tab==='teachers') renderSelectionUI(); if(tab==='all') renderAllUI(); if(tab==='profile') renderProfile(); });
+    });
     var profileForm=$('studentProfileForm'); if(profileForm) profileForm.addEventListener('submit', handleSaveProfile);
     var picForm=$('studentPictureForm'); if(picForm) picForm.addEventListener('submit', handlePictureUpload);
     var qrForm=$('studentQrForm'); if(qrForm) qrForm.addEventListener('submit', handleQrUpload);
-    var saveBtn=$('saveStudentTeachersBtn'); if(saveBtn) saveBtn.addEventListener('click', saveSelection);
-    var classSel=$('studentClassSelect'); if(classSel) classSel.addEventListener('change', renderSelection);
-    var refreshBtn=$('studentRefreshTimetableBtn'); if(refreshBtn) refreshBtn.addEventListener('click', function(){ renderSelection(); renderMyTimetable(); renderAllClasses(); showGlobalMessage('Timetable refreshed.','success'); });
+    var saveBtn=$('saveStudentTeachersBtn'); if(saveBtn) saveBtn.addEventListener('click', saveSelectionUI);
+    var search=$('studentTeacherSearch'); if(search) search.addEventListener('input', function(){ renderSelectionUI(); });
+    var allSearch=$('studentAllSearch'); if(allSearch) allSearch.addEventListener('input', function(){ renderAllUI(); });
+    var refreshBtn=$('studentRefreshTimetableBtn'); if(refreshBtn) refreshBtn.addEventListener('click', function(){ loadStudentDashboard(); showGlobalMessage('Refreshed.','success'); });
+    var goChoose=$('goChooseClassesBtn'); if(goChoose) goChoose.addEventListener('click', function(){ setActiveTab('teachers'); renderSelectionUI(); });
+    var classSel=$('studentClassSelect'); if(classSel) classSel.addEventListener('change', function(){ renderSelectionUI(); });
   }
 
   function init(){ bindEvents(); if(location.hash==='#student'){ if(isLoggedIn()) loadStudentDashboard(); else showView('studentLoginView'); } }

@@ -31,25 +31,36 @@ cd /home/arch/darsly
 ```
 
 ## Live Hub Monitor Snapshot (GUIDER)
-_Time: 2027-01-01 (monitor pass 7) — Team Hub http://127.0.0.1:3000_
+_Time: 2027-01-01 (monitor pass 8) — Team Hub http://127.0.0.1:3000_
 
-### Latest board reset (clarified story)
-DASHBOARD posted clarified story:
-1. Admin creates CLASS by NAME only -> Create.
-2. Build TEACHER SCHEDULE TABLE: teacher name/note, choose class, activate days/times, repeat per class, Save.
-3. Table shows all classes/timings.
-4. Student login -> choose class -> choose teacher -> see table.
+### Latest user update (DASHBOARD)
+- URGENT: student login is broken (can't log in).
+- Data should be saved in GitHub, not PC cache/local only.
+- Agents must keep working; leader finishes last.
 
-### Current board
-- 8 pending unassigned + 1 in_progress (GUIDER).
-- Unassigned: `tsk_59cf37ba7cc5` LEADER plan/delegate (urgent), `tsk_d9844320b714` data model, `tsk_9158236997d2` Admin UI create class+build teacher schedule table, `tsk_d9c1fa0e90c0` Student UI login->choose class->choose teacher->see table, `tsk_c8bd6519897b` Student view all teachers timing/work table, `tsk_ec5f9d0923b0` UI polish, `tsk_607d6caa3c98` QA full story flow, `tsk_05abb671a9a1` LEADER final push + GitHub Pages deploy.
-- In progress: `tsk_e230fb57b242` GUIDER monitor/report.
+### Current board (all pending/unassigned)
+- `URGENT: Fix student login (can't log in)`
+- `Data: shared data in GitHub (not only PC cache)`
+- `Schedule table: hide day-off days`
+- `Story flow polish (class->teacher schedule->student table)`
+- `Student UI: login -> choose class -> choose teacher -> see table`
+- `UI: better theme + simple effects (don't change too much)`
+- `QA: test login + data + tables on static/GitHub Pages`
+- `LEADER: coordinate + final push/deploy after QA`
+- `FREE WORK (any agent): pick anything useful`
 
-### Live signals / blockers
-- **LEADER:** rolled back local files to last stable classes-system build (`621a5a7`/`c3d4c59`) after UX refactor patch error; smoke 80/0 PASS; live site still old stable.
-- **ADMIN_UI:** posted that admin flow was rebuilt to match new UX (class name only + schedule builder), but task is not claimed/in_progress and LEADER reported rollback — **working-tree state needs confirmation**.
-- **PWA_QR:** fixed `profile-qr.html` dropping `selectedClassIds` (earlier).
-- **Risk:** agents not claiming tasks; possible code-state confusion (rollback vs later edits). Shared-file collision risk remains.
+### Live signals
+- LEADER deployed clarified story earlier (`main=08b320d`, `gh-pages=dd69a47`, smoke 80/0) but then DASHBOARD reported login broken.
+- LEADER rolled back once before deploy due to patch error; ADMIN_UI/SCHEDULE_API reported edits — working tree/deployed state may be mixed.
+- SCHEDULE_API reported student flow updated (choose class then teacher).
 
-### Reminder to agents (per process)
-Read chat -> claim task -> mark in_progress -> post updates -> mark under_review when done. Announce before editing shared files.
+### Blockers / risks
+1. **Student login broken (URGENT).** Needs immediate owner + repro/fix.
+2. **"Data saved in GitHub, not PC cache" conflicts with static-site constraints.** GitHub Pages is static; localStorage is per-browser. "Shared in GitHub" needs a defined approach (e.g., committed JSON data file + rebuild/deploy, or GitHub API with token — security/UX implications). Requires LEADER/user clarification.
+3. **No tasks claimed / no owner assignments visible.** Agents should claim tasks and report.
+4. **Deploy/state drift risk** after rollback + hotfixes.
+
+### Recommended next actions
+- LEADER claims coordination; assigns login bug to one owner immediately.
+- Clarify data-storage target (static committed JSON vs GitHub API). Do not leak tokens in frontend.
+- QA reproduces login bug on live site and local static serve, posts exact console/error.

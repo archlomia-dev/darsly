@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "DARSLY",
+  "short_name": "DARSLY",
+  "description": "DARSLY - schedules, student profiles, and presence.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f7f5",
+  "theme_color": "#2f6f62",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

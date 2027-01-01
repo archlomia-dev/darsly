@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2f6f62">
+  <meta name="description" content="DARSLY - teacher weekly schedule.">
+  <title>DARSLY | Teacher Schedule</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./student.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">D</div>
+        <div>
+          <div class="brand-name">DARSLY</div>
+          <div class="brand-tag">Teacher weekly schedule</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button id="navScheduleBtn" class="btn btn-ghost icon icon-schedule" type="button">Schedule</button>
+        <button id="navStudentBtn" class="btn btn-ghost icon icon-student" type="button">Student</button>
+        <button id="navAdminBtn" class="btn btn-secondary icon icon-admin" type="button">Admin</button>
+        <button id="logoutAdminBtn" class="btn btn-ghost icon icon-logout hidden" type="button">Log out</button>
+      </div>
+    </header>
+
+    <main class="page">
+      <div id="globalMessage" class="global-message hidden" role="status" aria-live="polite"></div>
+
+      <section id="scheduleView" class="view active">
+        <div class="page-header">
+          <div>
+            <p class="eyebrow">Public schedule</p>
+            <h1>Teacher weekly schedule</h1>
+            <p class="muted">Check each teacher's working hours by day.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Weekly schedule</h2>
+              <p class="muted small">Times are shown in clock format (HH:MM).</p>
+            </div>
+            <div class="toolbar">
+              <span id="publicCount" class="muted small">0 teachers</span>
+              <input id="publicSearch" class="input" type="search" placeholder="Search teacher name..." aria-label="Search teacher name">
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table schedule-table stack-mobile">
+              <thead>
+                <tr>
+                  <th>Teacher</th>
+                  <th>Sunday</th>
+                  <th>Monday</th>
+                  <th>Tuesday</th>
+                  <th>Wednesday</th>
+                  <th>Thursday</th>
+                  <th>Friday</th>
+                  <th>Saturday</th>
+                </tr>
+              </thead>
+              <tbody id="publicTeachersBody">
+                <tr><td colspan="8" class="empty-cell">No teachers added yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STUDENT ==================== -->
+      <section id="studentLoginView" class="view">
+        <div class="page-header">
+          <div>
+            <p class="eyebrow">Student</p>
+            <h1>Student sign in</h1>
+            <p class="muted">Sign in with your username and password to see your personal timetable.</p>
+          </div>
+        </div>
+        <div class="panel panel-narrow">
+          <form id="studentLoginForm" class="form" novalidate>
+            <label class="field">
+              <span>Username</span>
+              <input type="text" name="username" autocomplete="username" required placeholder="Your username">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input type="password" name="password" autocomplete="current-password" required placeholder="Your password">
+            </label>
+            <div id="studentLoginError" class="form-error" role="alert" aria-live="polite"></div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Sign in</button>
+              <button type="button" class="btn btn-ghost" id="showStudentRegisterBtn">Create account</button>
+            </div>
+            <p class="form-hint">No server needed. Your account is saved on this device (localStorage).</p>
+          </form>
+        </div>
+      </section>
+
+      <section id="studentRegisterView" class="view">
+        <div class="page-header">
+          <div>
+            <p class="eyebrow">Student</p>
+            <h1>Create student account</h1>
+            <p class="muted">Create a simple account (username + password) to choose teachers and build your timetable.</p>
+          </div>
+        </div>
+        <div class="panel panel-narrow">
+          <form id="studentRegisterForm" class="form" novalidate>
+            <label class="field">
+              <span>Username</span>
+              <input type="text" name="username" autocomplete="username" required placeholder="Choose a username">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input type="password" name="password" autocomplete="new-password" required placeholder="At least 4 characters">
+            </label>
+            <div id="studentRegisterError" class="form-error" role="alert" aria-live="polite"></div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Create account</button>
+              <button type="button" class="btn btn-ghost" id="showStudentLoginBtn">I already have an account</button>
+            </div>
+            <p class="form-hint">No server needed. Your account is saved on this device (localStorage).</p>
+          </form>
+        </div>
+      </section>
+
+      <section id="studentAppView" class="view">
+        <div class="page-header student-page-header">
+          <div>
+            <p class="eyebrow">Student</p>
+            <h1 id="studentWelcomeTitle">My space</h1>
+            <p class="muted" id="studentWelcomeSub">Manage your profile, choose teachers, and see your personal timetable.</p>
+          </div>
+          <div class="student-header-actions">
+            <span id="studentSignedInAs" class="muted small"></span>
+            <button id="studentLogoutBtn" class="btn btn-ghost btn-sm" type="button">Log out</button>
+          </div>
+        </div>
+
+        <div class="student-tabs" role="tablist" aria-label="Student sections">
+          <button class="student-tab active" type="button" role="tab" aria-selected="true" data-student-tab="timetable">My timetable</button>
+          <button class="student-tab" type="button" role="tab" aria-selected="false" data-student-tab="teachers">Choose teachers</button>
+          <button class="student-tab" type="button" role="tab" aria-selected="false" data-student-tab="profile">My profile</button>
+        </div>
+
+        <div id="studentTab-timetable" class="student-tab-panel active">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>My personal timetable</h2>
+                <p class="muted small">Only the teachers you selected are shown here.</p>
+              </div>
+              <div class="toolbar">
+                <span id="studentTimetableCount" class="muted small">0 teachers</span>
+                <button id="studentRefreshTimetableBtn" class="btn btn-ghost btn-sm icon icon-refresh" type="button">Refresh</button>
+              </div>
+            </div>
+            <div id="studentTimetableMsg" class="inline-notice hidden"></div>
+            <div class="table-wrap">
+              <table class="table schedule-table stack-mobile">
+                <thead>
+                  <tr>
+                    <th>Teacher</th>
+                    <th>Sunday</th>
+                    <th>Monday</th>
+                    <th>Tuesday</th>
+                    <th>Wednesday</th>
+                    <th>Thursday</th>
+                    <th>Friday</th>
+                    <th>Saturday</th>
+                  </tr>
+                </thead>
+                <tbody id="studentTimetableBody">
+                  <tr><td colspan="8" class="empty-cell">Select teachers to build your timetable.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="studentTab-teachers" class="student-tab-panel">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Choose your teachers</h2>
+                <p class="muted small">Select the teachers you study with. Your timetable will show only these teachers. You cannot add teachers.</p>
+              </div>
+              <div class="toolbar">
+                <input id="studentTeacherSearch" class="input" type="search" placeholder="Search teacher..." aria-label="Search teachers">
+              </div>
+            </div>
+            <div id="studentTeachersMsg" class="inline-notice hidden"></div>
+            <div id="studentTeacherList" class="teacher-select-list">
+              <div class="empty-cell">Loading teachers...</div>
+            </div>
+            <div class="form-actions" style="margin-top:1rem;">
+              <button id="saveStudentTeachersBtn" class="btn btn-primary" type="button">Save my teachers</button>
+              <span id="studentTeachersSaveStatus" class="muted small"></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="studentTab-profile" class="student-tab-panel">
+          <div class="split-grid student-profile-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>My profile</h2>
+                  <p class="muted small">Your personal information.</p>
+                </div>
+              </div>
+              <div class="profile-summary">
+                <div class="profile-avatar-wrap">
+                  <img id="studentProfileAvatar" class="profile-avatar" src="" alt="Profile picture" style="display:none;">
+                  <div id="studentProfileAvatarFallback" class="profile-avatar profile-avatar-fallback" aria-hidden="true">S</div>
+                </div>
+                <div class="profile-summary-meta">
+                  <div id="studentProfileName" class="profile-name">Student</div>
+                  <div id="studentProfileEmail" class="muted small"></div>
+                </div>
+              </div>
+
+              <form id="studentProfileForm" class="form" novalidate>
+                <label class="field">
+                  <span>Full name</span>
+                  <input type="text" name="name" placeholder="Your name">
+                </label>
+                <label class="field">
+                  <span>Bio</span>
+                  <textarea name="bio" class="input textarea" rows="4" placeholder="A short bio about you..."></textarea>
+                </label>
+                <label class="field">
+                  <span>Student QR number</span>
+                  <input type="text" name="qr_number" placeholder="Enter your QR number">
+                </label>
+                <p class="form-hint">Your QR number is used to register your presence in real life. You can also upload a picture of your QR code below.</p>
+                <div id="studentProfileError" class="form-error" role="alert" aria-live="polite"></div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Save profile</button>
+                  <span id="studentProfileSaveStatus" class="muted small"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Photos &amp; QR code</h2>
+                  <p class="muted small">Upload your profile picture and your QR code image.</p>
+                </div>
+              </div>
+
+              <div class="upload-block">
+                <h3 class="upload-title">Profile picture</h3>
+                <p class="muted small">A photo of you (JPG/PNG).</p>
+                <div class="upload-preview-row">
+                  <img id="studentPicturePreview" class="upload-preview avatar-preview" src="" alt="Profile picture preview" style="display:none;">
+                  <div id="studentPictureEmpty" class="upload-empty">No profile picture yet.</div>
+                </div>
+                <form id="studentPictureForm" class="form inline-upload-form">
+                  <input type="file" name="picture" id="studentPictureInput" accept="image/*" class="input">
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-secondary">Upload picture</button>
+                    <span id="studentPictureStatus" class="muted small"></span>
+                  </div>
+                </form>
+              </div>
+
+              <hr class="divider">
+
+              <div class="upload-block">
+                <h3 class="upload-title">My QR code (for presence)</h3>
+                <p class="muted small">Upload a picture of your QR code. You can show it here to register your presence in real life.</p>
+                <div class="upload-preview-row qr-preview-row">
+                  <img id="studentQrPreview" class="upload-preview qr-preview" src="" alt="QR code image" style="display:none;">
+                  <div id="studentQrEmpty" class="upload-empty">No QR image uploaded yet.</div>
+                </div>
+                <div class="qr-number-display">
+                  <span class="muted small">QR number:</span>
+                  <strong id="studentQrNumberDisplay">—</strong>
+                </div>
+                <form id="studentQrForm" class="form inline-upload-form">
+                  <input type="file" name="qr_image" id="studentQrInput" accept="image/*" class="input">
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-secondary">Upload QR image</button>
+                    <span id="studentQrStatus" class="muted small"></span>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="adminLoginView" class="view">
+        <div class="page-header">
+          <div>
+            <p class="eyebrow">Admin</p>
+            <h1>Admin access</h1>
+            <p class="muted">Sign in to manage the teacher schedule.</p>
+          </div>
+        </div>
+        <div class="panel panel-narrow">
+          <form id="adminLoginForm" class="form" novalidate>
+            <label class="field">
+              <span>Admin password</span>
+              <input type="password" name="password" autocomplete="current-password" required placeholder="Enter admin password">
+            </label>
+            <div id="adminLoginError" class="form-error" role="alert" aria-live="polite"></div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Sign in</button>
+            </div>
+            <p class="form-hint">Default password is set in <code>config.js</code>.</p>
+          </form>
+        </div>
+      </section>
+
+      <section id="adminView" class="view">
+        <div class="page-header">
+          <div>
+            <p class="eyebrow">Admin</p>
+            <h1>Admin panel</h1>
+            <p class="muted">Manage teacher schedules and view student presence information.</p>
+          </div>
+        </div>
+
+        <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+          <button id="adminTabSchedules" class="btn btn-secondary admin-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="adminSchedulesPanel">Schedules</button>
+          <button id="adminTabStudents" class="btn btn-ghost admin-tab" type="button" role="tab" aria-selected="false" aria-controls="adminStudentsPanel">Students &amp; Presence</button>
+        </div>
+
+        <div id="adminSchedulesPanel" class="admin-panel">
+          <div class="split-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 id="teacherFormTitle">Add teacher</h2>
+                  <p class="muted small">Set clock times for each day. Leave a day off if not working.</p>
+                </div>
+              </div>
+
+              <form id="teacherForm" class="form" novalidate>
+                <input type="hidden" name="id">
+                <label class="field">
+                  <span>Teacher name <span class="req">*</span></span>
+                  <input type="text" name="name" required placeholder="Teacher name">
+                </label>
+                <label class="field">
+                  <span>Notes (optional)</span>
+                  <input type="text" name="notes" placeholder="Subject or note (optional)">
+                </label>
+
+                <div class="form-actions" style="margin-top:-.25rem;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="copyWeekdaysBtn">Copy Sunday hours to Mon–Thu</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="clearScheduleBtn">Clear all days</button>
+                </div>
+                <div class="schedule-editor">
+                  <div class="schedule-editor-head">
+                    <span>Day</span><span>Start time</span><span>End time</span><span>Day off</span>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Sun">
+                    <label class="day-label">Sunday</label>
+                    <input type="time" name="Sun_start" class="input time-input">
+                    <input type="time" name="Sun_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Sun_off"> Off</label>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Mon">
+                    <label class="day-label">Monday</label>
+                    <input type="time" name="Mon_start" class="input time-input">
+                    <input type="time" name="Mon_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Mon_off"> Off</label>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Tue">
+                    <label class="day-label">Tuesday</label>
+                    <input type="time" name="Tue_start" class="input time-input">
+                    <input type="time" name="Tue_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Tue_off"> Off</label>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Wed">
+                    <label class="day-label">Wednesday</label>
+                    <input type="time" name="Wed_start" class="input time-input">
+                    <input type="time" name="Wed_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Wed_off"> Off</label>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Thu">
+                    <label class="day-label">Thursday</label>
+                    <input type="time" name="Thu_start" class="input time-input">
+                    <input type="time" name="Thu_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Thu_off"> Off</label>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Fri">
+                    <label class="day-label">Friday</label>
+                    <input type="time" name="Fri_start" class="input time-input">
+                    <input type="time" name="Fri_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Fri_off"> Off</label>
+                  </div>
+                  <div class="schedule-editor-row" data-day="Sat">
+                    <label class="day-label">Saturday</label>
+                    <input type="time" name="Sat_start" class="input time-input">
+                    <input type="time" name="Sat_end" class="input time-input">
+                    <label class="check"><input type="checkbox" name="Sat_off"> Off</label>
+                  </div>
+                </div>
+
+                <div id="teacherFormError" class="form-error" role="alert" aria-live="polite"></div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="teacherSaveBtn">Save teacher</button>
+                  <button type="button" class="btn btn-ghost hidden" id="teacherCancelBtn">Cancel edit</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Saved teachers</h2>
+                  <p class="muted small">Edit or delete a teacher.</p>
+                </div>
+                <div class="toolbar">
+                  <span id="adminCount" class="muted small">0 teachers</span>
+                  <input id="adminSearch" class="input" type="search" placeholder="Search teacher..." aria-label="Search teacher">
+                  <button id="exportTeachersBtn" class="btn btn-ghost btn-sm" type="button">Export</button>
+                  <button id="importTeachersBtn" class="btn btn-ghost btn-sm" type="button">Import</button>
+                  <input id="importTeachersFile" type="file" accept="application/json" class="hidden" aria-label="Import teachers JSON">
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="table schedule-table stack-mobile">
+                  <thead>
+                    <tr>
+                      <th>Teacher</th>
+                      <th>Sunday</th>
+                      <th>Monday</th>
+                      <th>Tuesday</th>
+                      <th>Wednesday</th>
+                      <th>Thursday</th>
+                      <th>Friday</th>
+                      <th>Saturday</th>
+                      <th class="col-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminTeachersBody">
+                    <tr><td colspan="9" class="empty-cell">No teachers added yet.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="adminStudentsPanel" class="admin-panel hidden">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Students &amp; Presence</h2>
+                <p class="muted small">View student profiles, QR numbers, uploaded QR images, and presence registration status. (Admin only)</p>
+              </div>
+              <div class="toolbar">
+                <span id="adminStudentsCount" class="muted small">0 students</span>
+                <input id="adminStudentSearch" class="input" type="search" placeholder="Search student name / QR..." aria-label="Search students">
+                <button id="refreshStudentsBtn" class="btn btn-secondary btn-sm icon icon-refresh" type="button">Refresh</button>
+              </div>
+            </div>
+            <div id="adminStudentsStatus" class="muted small" style="padding:0 0 .75rem 0;"></div>
+            <div class="table-wrap">
+              <table class="table stack-mobile">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Bio</th>
+                    <th>QR number</th>
+                    <th>QR image</th>
+                    <th>Presence</th>
+                    <th>Last registered</th>
+                  </tr>
+                </thead>
+                <tbody id="adminStudentsBody">
+                  <tr><td colspan="6" class="empty-cell">No student data loaded.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>DARSLY</span>
+      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages</span>
+    </footer>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+  <script src="./student.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

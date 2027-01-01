@@ -197,11 +197,25 @@
 
   // ---------- routing/views ----------
   function showView(name) {
-    const map = { schedule:'scheduleView', login:'adminLoginView', admin:'adminView' };
+    const map = {
+      schedule: 'scheduleView',
+      login: 'adminLoginView',
+      admin: 'adminView',
+      student: 'studentLoginView',
+      studentLogin: 'studentLoginView',
+      studentRegister: 'studentRegisterView',
+      studentApp: 'studentAppView'
+    };
     // Hide all views (including student views added by student.js)
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-    const targetId = map[name];
-    if (targetId) { const el = $(targetId); if (el) el.classList.add('active'); }
+    const targetId = map[name] || name;
+    const target = $(targetId);
+    if (target && target.classList.contains('view')) {
+      target.classList.add('active');
+    } else {
+      const fallback = $('scheduleView');
+      if (fallback) fallback.classList.add('active');
+    }
     const logoutBtn = $('logoutAdminBtn');
     if (logoutBtn) logoutBtn.classList.toggle('hidden', !isAdmin());
     const navAdminBtn = $('navAdminBtn');

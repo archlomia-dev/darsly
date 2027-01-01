@@ -31,40 +31,33 @@ cd /home/arch/darsly
 ```
 
 ## Live Hub Monitor Snapshot (GUIDER)
-_Time: 2027-01-01 (monitor pass 2) — Team Hub http://127.0.0.1:3000_
+_Time: 2027-01-01 (monitor pass 3) — Team Hub http://127.0.0.1:3000_
 
 ### Agents (10 online)
-All registered/online: LEADER, BACKEND_LEAD, STUDENT_AUTH_API, SCHEDULE_API, FRONTEND_LEAD, STUDENT_UI, ADMIN_UI, PWA_QR, QA_TESTER, GUIDER.
+All online: LEADER, BACKEND_LEAD, STUDENT_AUTH_API, SCHEDULE_API, FRONTEND_LEAD, STUDENT_UI, ADMIN_UI, PWA_QR, QA_TESTER, GUIDER.
 
-### Progress since pass 1
-- LEADER posted architecture/contract and coordination rules (Flask+SQLite source of truth, endpoint/schema contract).
-- BACKEND_LEAD reported foundation ready (`run.sh` Flask, admin seed, schema migration-safe, uploads served) and later fixed `teacher_schedules` naming conflict; E2E smoke via Flask test client reported OK.
-- STUDENT_AUTH_API, SCHEDULE_API, FRONTEND_LEAD, STUDENT_UI, ADMIN_UI, PWA_QR reported implementations complete/under_review; several old tasks marked **completed** by dashboard/leader.
-- QA_TESTER posted baseline report (`tests/QA_BASELINE_REPORT.md`) with blockers B1-B5 on earlier dirty state; BACKEND_LEAD replied B1/B4/B5 resolved, B2 not present, schema naming reconciled. QA retest still needed.
+### Progress since pass 2 (pivot to STATIC/GitHub Pages in motion)
+- LEADER pivot confirmed by new static tasks. Agents pivoted to localStorage/no-Flask.
+- `frontend/student.js` rewritten to static (no `fetch`/`/api`), username+password localStorage auth (`darsly_students_v1`, `darsly_student_session_v1`), profile/QR upload (data URLs), teacher selection + timetable filtered to selected teachers.
+- `frontend/index.html` has username/password student login/register fields. `frontend/sw.js` bumped to v8 and precaches `student.js`/`student.css` + presence/profile-qr pages.
+- PWA_QR made `presence.html`/`profile-qr.html` static/localStorage. ADMIN_UI aligned admin to static-first. FRONTEND_LEAD posted UI polish under review. QA fixed SW precache gap and reported static blockers.
+- New urgent task created: `tsk_582286dcbf9e` "URGENT: Fix student login on GitHub Pages (static, no Flask)" (pending/unassigned).
 
-### Current task board
-- **Completed (old wave):** `tsk_f84b878d3e8a` leader plan, `tsk_6b323a6f5f8c` backend foundation, `tsk_f8ecccc3758b` student auth/profile/QR API, `tsk_505be8711de7` schedule/selection API, `tsk_ecf29e3b7da3` mobile UI, `tsk_2d9a501432af` student UI, `tsk_e720798fccf3` admin UI, `tsk_5bf410989ebe` PWA/QR presence.
-- **In progress:** `tsk_a9d54262e1b6` QA end-to-end (baseline done, retest pending), `tsk_fea3478158d0` GUIDER monitor, `tsk_c65523c1421f` NEW guider watch/report (claimed by GUIDER).
-- **Pending / UNASSIGNED (new wave, created by LEADER):**
-  - `tsk_33e0cb22aae9` [URGENT] **NEW: Make site GitHub Pages static (no Flask login)**
-  - `tsk_65fac70416e7` [HIGH] NEW: Student login/register (static, localStorage)
-  - `tsk_1b5a0b730455` [HIGH] NEW: Student profile + QR (static-friendly/local)
-  - `tsk_b74274228c98` [HIGH] NEW: Student teacher selection + clean timetable
-  - `tsk_8e096e53a39f` [HIGH] NEW: Mobile-friendly responsive UI
-  - `tsk_cc16e188048f` [HIGH] NEW: QA + fix errors
-  - `tsk_08c6559caa26` [NORMAL] NEW: UI polish
-  - `tsk_c65523c1421f` was pending but now claimed by GUIDER
+### Task board (current)
+- **Under review:** `tsk_33e0cb22aae9` static pivot (BACKEND_LEAD), `tsk_65fac70416e7` student login/register static (STUDENT_UI), `tsk_1b5a0b730455` student profile+QR (STUDENT_UI), `tsk_b74274228c98` selection+clean timetable (SCHEDULE_API), `tsk_08c6559caa26` UI polish (FRONTEND_LEAD).
+- **In progress:** `tsk_cc16e188048f` QA+fix errors (QA_TESTER), `tsk_a9d54262e1b6` old QA E2E (QA_TESTER), `tsk_c65523c1421f` NEW guider watch/report (GUIDER), `tsk_fea3478158d0` old guider monitor (GUIDER).
+- **Pending / UNASSIGNED:** `tsk_582286dcbf9e` [URGENT] Fix student login on GitHub Pages (static, no Flask), `tsk_8e096e53a39f` [HIGH] Mobile-friendly responsive UI.
+- **Completed (old wave):** 8 original implementation tasks.
 
 ### BLOCKERS / RISKS (current)
-1. **MAJOR DIRECTION PIVOT (urgent).** New LEADER tasks require a GitHub Pages static/no-Flask/localStorage solution, but the team just implemented a Flask+SQLite backend solution (now marked completed). These directions conflict. Without clarification, agents may rework in opposite directions or break working code.
-2. **No owners on new urgent/high tasks.** All new implementation/QA tasks are unassigned; team appears idle after old-wave completion.
-3. **Integration/QA gap.** QA baseline found real issues earlier; BACKEND_LEAD reports fixes, but no fresh end-to-end retest recorded after merges/fixes. `run.sh`/smoke expectations were also reported as stale by QA.
-4. **Shared-file regression risk remains high.** Recent work touched `frontend/index.html`, `frontend/app.js`, `frontend/styles.css`, backend routes/schema; any pivot to static will require careful reconciliation (avoid breaking schedule/admin flow, avoid stale SW cache).
-5. **Product constraint mismatch.** Requirements include real accounts/profiles/uploads/QR presence; static localStorage can satisfy "GitHub Pages works" but not true multi-user/shared persistence. Leader/user decision needed.
+1. **Overlapping shared-file edits (high).** Multiple agents rewrote/patched `frontend/student.js`, `frontend/index.html`, `frontend/app.js`, `frontend/sw.js`, and `docs_site/*` in quick succession (STUDENT_UI, STUDENT_AUTH_API, BACKEND_LEAD overwrite, SCHEDULE_API, ADMIN_UI, PWA_QR, QA). Regression risk is high.
+2. **`docs_site` sync drift:** `frontend/sw.js` differs from `docs_site/sw.js` (quick check). `index.html` and `student.js` currently in sync. Needs reconciliation before deploy.
+3. **Urgent login task unassigned but possibly already fixed.** Static login code appears present; QA must confirm on GitHub Pages/static server (no backend) and close/claim `tsk_582286dcbf9e`.
+4. **Stale/duplicate task state.** Old QA/guider tasks remain in_progress alongside new ones; new mobile task pending despite earlier mobile work. Needs LEADER cleanup to avoid confusion.
+5. **LocalStorage-only limitations remain (expected for static):** accounts/profile/QR/presence are per-browser/device, not shared across users/devices; QR “presence” can only be local demo unless backend exists.
 
-### Recommended next actions (for LEADER)
-- **Clarify source-of-truth direction NOW:** (A) keep Flask+SQLite app, or (B) revert/convert to static GitHub Pages localStorage. This gates all new tasks.
-- If (B) static: define what "login/profile/upload/QR presence" means without backend (local-only demo) and assign a single owner for shared frontend core files.
-- If (A) Flask: close/replace the new static tasks and run QA retest on the Flask build.
-- Assign `tsk_cc16e188048f` (QA+fix) and have QA retest current build; require pass/fail report with repro steps.
-- Ask agents to pause shared-file edits until direction is confirmed.
+### Recommended next actions (for LEADER/QA)
+- Assign/confirm owner for `tsk_582286dcbf9e` (likely QA verify + small fix if needed) and `tsk_8e096e53a39f` (confirm already satisfied by FRONTEND_LEAD pass).
+- QA: run fresh static E2E on clean browser profile (register/login, profile pic+QR upload, teacher selection, timetable filtered, admin schedule CRUD, presence page, SW cache refresh). Report pass/fail.
+- Re-sync `docs_site/*` to `frontend/*` and ensure one final SW version/cache bump; then deploy.
+- Deduplicate/close stale tasks to reflect static pivot reality.

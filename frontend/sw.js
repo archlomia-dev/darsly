@@ -1,4 +1,4 @@
-const CACHE_NAME = 'darsly-static-v3';
+const CACHE_NAME = 'darsly-static-v4';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.json', './assets/icon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -191,7 +191,11 @@
                 <p class="muted small">Edit or delete a teacher.</p>
               </div>
               <div class="toolbar">
+                <span id="adminCount" class="muted small">0 teachers</span>
                 <input id="adminSearch" class="input" type="search" placeholder="Search teacher..." aria-label="Search teacher">
+                <button id="exportTeachersBtn" class="btn btn-ghost btn-sm" type="button">Export</button>
+                <button id="importTeachersBtn" class="btn btn-ghost btn-sm" type="button">Import</button>
+                <input id="importTeachersFile" type="file" accept="application/json" class="hidden" aria-label="Import teachers JSON">
               </div>
             </div>
             <div class="table-wrap">
@@ -221,12 +225,22 @@
 
     <footer class="app-footer">
       <span>DARSLY</span>
-      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages</span>
+      <span class="muted"> &middot; Teacher weekly schedule &middot; Works on GitHub Pages &middot; v4</span>
     </footer>
   </div>
 
-  <script src="./config.js"></script>
-  <script src="./app.js"></script>
+  <script src="./config.js?v=4"></script>
+  <script>
+    window.addEventListener('error', function(e){
+      var el = document.getElementById('globalMessage');
+      if (el) { el.className = 'global-message global-message-error'; el.textContent = 'Error: ' + (e.message || 'Unknown error'); el.classList.remove('hidden'); }
+    });
+    window.addEventListener('unhandledrejection', function(e){
+      var el = document.getElementById('globalMessage');
+      if (el) { el.className = 'global-message global-message-error'; el.textContent = 'Error: ' + ((e.reason && e.reason.message) || e.reason || 'Unknown error'); el.classList.remove('hidden'); }
+    });
+  </script>
+  <script src="./app.js?v=4"></script>
   <script>
     // Clear old service workers/caches from previous versions to avoid stale files.
     if ('serviceWorker' in navigator) {

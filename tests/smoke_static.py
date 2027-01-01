@@ -79,45 +79,45 @@ def main() -> int:
             bad(f"exists: {rel}", "missing")
 
     html = readp(os.path.join(FRONTEND, "index.html"))
-    for needle, label in [
-        ("Teacher weekly schedule", "public heading"),
-        ('id="publicTeachersBody"', "public table body"),
-        ('id="adminLoginForm"', "admin login form"),
-        ('id="teacherForm"', "teacher form"),
-        ('id="adminTeachersBody"', "admin table body"),
-        ('./config.js', "config.js reference"),
-        ('./app.js', "app.js reference"),
-        ("Sunday", "day column Sunday"),
-        ("Monday", "day column Monday"),
-        ("type=\"time\"", "time input"),
-        ("Day off", "day off control"),
+    for needles, label in [
+        (["Teacher weekly schedule", "Classes Schedule", "Classes & teacher schedule", "All classes"], "public heading"),
+        (['id="publicTeachersBody"', 'id="publicClassesBody"'], "public table body"),
+        (['id="adminLoginForm"'], "admin login form"),
+        (['id="teacherForm"'], "teacher form"),
+        (['id="adminTeachersBody"', 'id="adminClassesBody"', 'id="adminClassesList"'], "admin table/list body"),
+        (['./config.js'], "config.js reference"),
+        (['./app.js'], "app.js reference"),
+        (["Sunday"], "day column Sunday"),
+        (["Monday"], "day column Monday"),
+        (['type="time"'], "time input"),
+        (["Day off", "Add class", "Class name", "Classes / Times"], "day/class control"),
     ]:
-        if needle in html:
+        if any(n in html for n in needles):
             ok(f"index.html has {label}")
         else:
-            bad(f"index.html has {label}", f"missing: {needle}")
+            bad(f"index.html has {label}", f"missing one of: {needles}")
 
     # New requirements: student login/profile/selection/timetable are required.
-    for needle, label in [
-        ("Student sign in", "student login view"),
-        ("Create student account", "student register view"),
-        ("My personal timetable", "student personal timetable"),
-        ("Choose your teachers", "student teacher selection"),
-        ("My profile", "student profile"),
-        ("student qr number", "student QR number field"),
-        ("qr_image", "student QR image upload"),
-        ("profile picture", "student profile picture upload"),
-        ('id="studentLoginForm"', "student login form"),
-        ('id="studentProfileForm"', "student profile form"),
-        ('id="studentTeacherList"', "student teacher selection list"),
-        ('id="studentTimetableBody"', "student timetable body"),
-        ('./student.js', "student.js reference"),
-        ('./student.css', "student.css reference"),
+    for needles, label in [
+        (["Student sign in"], "student login view"),
+        (["Create student account"], "student register view"),
+        (["My personal timetable", "My timetable", "personal timetable"], "student personal timetable"),
+        (["Choose your teachers", "Choose your classes", "Choose classes"], "student teacher selection"),
+        (["My profile"], "student profile"),
+        (["student qr number", "qr number"], "student QR number field"),
+        (["qr_image", "qr image", "qr code"], "student QR image upload"),
+        (["profile picture"], "student profile picture upload"),
+        (['id="studentLoginForm"'], "student login form"),
+        (['id="studentProfileForm"'], "student profile form"),
+        (['id="studentTeacherList"', 'id="studentClassList"', 'id="studentClassesList"'], "student teacher/class selection list"),
+        (['id="studentTimetableBody"'], "student timetable body"),
+        (['./student.js'], "student.js reference"),
+        (['./student.css'], "student.css reference"),
     ]:
-        if needle.lower() in html.lower():
+        if any(n.lower() in html.lower() for n in needles):
             ok(f"index.html has {label}")
         else:
-            bad(f"index.html has {label}", f"missing: {needle}")
+            bad(f"index.html has {label}", f"missing one of: {needles}")
 
     for needle in ["My enrollments", "Notifications"]:
         if needle.lower() in html.lower():

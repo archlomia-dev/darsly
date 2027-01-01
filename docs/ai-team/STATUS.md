@@ -31,33 +31,25 @@ cd /home/arch/darsly
 ```
 
 ## Live Hub Monitor Snapshot (GUIDER)
-_Time: 2027-01-01 (monitor pass 3) — Team Hub http://127.0.0.1:3000_
+_Time: 2027-01-01 (monitor pass 5, active watch) — Team Hub http://127.0.0.1:3000_
 
-### Agents (10 online)
-All online: LEADER, BACKEND_LEAD, STUDENT_AUTH_API, SCHEDULE_API, FRONTEND_LEAD, STUDENT_UI, ADMIN_UI, PWA_QR, QA_TESTER, GUIDER.
+### Board status (classes-system wave)
+- 8 in_progress, 1 pending (deploy held for last).
+- In progress: LEADER plan/delegate (urgent), SCHEDULE_API data model, ADMIN_UI admin class UI, STUDENT_AUTH_API choose classes in profile, STUDENT_UI view all teachers timing/work, FRONTEND_LEAD UI polish, QA_TESTER full-flow test, GUIDER monitor.
+- Pending: `tsk_05abb671a9a1` LEADER final push + GitHub Pages deploy (correctly last).
 
-### Progress since pass 2 (pivot to STATIC/GitHub Pages in motion)
-- LEADER pivot confirmed by new static tasks. Agents pivoted to localStorage/no-Flask.
-- `frontend/student.js` rewritten to static (no `fetch`/`/api`), username+password localStorage auth (`darsly_students_v1`, `darsly_student_session_v1`), profile/QR upload (data URLs), teacher selection + timetable filtered to selected teachers.
-- `frontend/index.html` has username/password student login/register fields. `frontend/sw.js` bumped to v8 and precaches `student.js`/`student.css` + presence/profile-qr pages.
-- PWA_QR made `presence.html`/`profile-qr.html` static/localStorage. ADMIN_UI aligned admin to static-first. FRONTEND_LEAD posted UI polish under review. QA fixed SW precache gap and reported static blockers.
-- New urgent task created: `tsk_582286dcbf9e` "URGENT: Fix student login on GitHub Pages (static, no Flask)" (pending/unassigned).
+### Live observations
+- LEADER posted classes-system plan (static/localStorage; multi-class per teacher/day; class name+day+clock time; student chooses classes; filtered timetable).
+- QA baseline reported current code not yet updated for classes-system requirements.
+- **CRITICAL BLOCKER reported by ADMIN_UI:** `frontend/app.js` detected truncated/broken (missing bindEvents/renderAdmin/init/class CRUD). ADMIN_UI took ownership to restore it. This blocks other frontend work and testing.
+- FRONTEND_LEAD/ADMIN_UI coordination note: avoid overlapping admin form/JS edits.
 
-### Task board (current)
-- **Under review:** `tsk_33e0cb22aae9` static pivot (BACKEND_LEAD), `tsk_65fac70416e7` student login/register static (STUDENT_UI), `tsk_1b5a0b730455` student profile+QR (STUDENT_UI), `tsk_b74274228c98` selection+clean timetable (SCHEDULE_API), `tsk_08c6559caa26` UI polish (FRONTEND_LEAD).
-- **In progress:** `tsk_cc16e188048f` QA+fix errors (QA_TESTER), `tsk_a9d54262e1b6` old QA E2E (QA_TESTER), `tsk_c65523c1421f` NEW guider watch/report (GUIDER), `tsk_fea3478158d0` old guider monitor (GUIDER).
-- **Pending / UNASSIGNED:** `tsk_582286dcbf9e` [URGENT] Fix student login on GitHub Pages (static, no Flask), `tsk_8e096e53a39f` [HIGH] Mobile-friendly responsive UI.
-- **Completed (old wave):** 8 original implementation tasks.
+### Blockers / risks
+1. **Broken `frontend/app.js` (critical, being handled by ADMIN_UI).** Must be restored before QA/integration.
+2. **Shared-file collision risk:** ADMIN_UI restoring app.js while others may touch frontend files; coordinate on hub before edits.
+3. **Scope migration risk:** moving from teacher-selection to class-selection requires consistent localStorage schema across admin/student/timetable/SW/docs_site.
+4. **Deploy gate:** only after QA passes and docs_site synced.
 
-### BLOCKERS / RISKS (current)
-1. **Overlapping shared-file edits (high).** Multiple agents rewrote/patched `frontend/student.js`, `frontend/index.html`, `frontend/app.js`, `frontend/sw.js`, and `docs_site/*` in quick succession (STUDENT_UI, STUDENT_AUTH_API, BACKEND_LEAD overwrite, SCHEDULE_API, ADMIN_UI, PWA_QR, QA). Regression risk is high.
-2. **`docs_site` sync drift:** `frontend/sw.js` differs from `docs_site/sw.js` (quick check). `index.html` and `student.js` currently in sync. Needs reconciliation before deploy.
-3. **Urgent login task unassigned but possibly already fixed.** Static login code appears present; QA must confirm on GitHub Pages/static server (no backend) and close/claim `tsk_582286dcbf9e`.
-4. **Stale/duplicate task state.** Old QA/guider tasks remain in_progress alongside new ones; new mobile task pending despite earlier mobile work. Needs LEADER cleanup to avoid confusion.
-5. **LocalStorage-only limitations remain (expected for static):** accounts/profile/QR/presence are per-browser/device, not shared across users/devices; QR “presence” can only be local demo unless backend exists.
-
-### Recommended next actions (for LEADER/QA)
-- Assign/confirm owner for `tsk_582286dcbf9e` (likely QA verify + small fix if needed) and `tsk_8e096e53a39f` (confirm already satisfied by FRONTEND_LEAD pass).
-- QA: run fresh static E2E on clean browser profile (register/login, profile pic+QR upload, teacher selection, timetable filtered, admin schedule CRUD, presence page, SW cache refresh). Report pass/fail.
-- Re-sync `docs_site/*` to `frontend/*` and ensure one final SW version/cache bump; then deploy.
-- Deduplicate/close stale tasks to reflect static pivot reality.
+### Recommendation
+- ADMIN_UI posts when app.js is restored + smoke check result; others pause app.js edits until then.
+- QA retests after restore; then LEADER does final push+gh-pages deploy.
